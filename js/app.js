@@ -43,6 +43,7 @@ const MENU_DEFS = {
   kirimLaporan:   { label: 'Kirim Laporan ke Ortu', icon: 'bi-send', section: 'Kesiswaan' },
   tahunAjaran:    { label: 'Tahun Pelajaran', icon: 'bi-calendar-range', section: 'Administrasi' },
   backupDb:       { label: 'Backup Database', icon: 'bi-database-down', section: 'Administrasi' },
+  laporanJurnal:  { label: 'Laporan Jurnal Pembelajaran', icon: 'bi-journal-richtext', section: 'Administrasi' },
   profil:         { label: 'Profil Saya', icon: 'bi-person-circle', section: 'Akun' }
 };
 const BOTTOM_NAV_PRIORITY = ['dashboard', 'berandaMurid', 'absensiGuru', 'jurnal', 'absenSiswa', 'scanGerbang', 'pelanggaran', 'laporan', 'jadwal', 'profil'];
@@ -350,7 +351,7 @@ function navigateTo(pageKey) {
     jurnal: renderJurnal, pengaturan: renderPengaturan,
     manajemenUser: renderManajemenUser, logAktivitas: renderLogAktivitas, profil: renderProfil,
     tahunAjaran: renderTahunAjaran, backupDb: renderBackupDb,
-    supervisi: renderSupervisi, kirimLaporan: renderKirimLaporan
+    supervisi: renderSupervisi, laporanJurnal: renderLaporanJurnal, kirimLaporan: renderKirimLaporan
   };
   safeRun('app-container', () => {
     (renderers[pageKey] || (() => { container.innerHTML = '<div class="empty-state"><i class="bi bi-tools"></i>Modul ini akan tersedia pada Fase 2.</div>'; }))();
@@ -847,6 +848,7 @@ function renderAbsensiGuru() {
           </div>
           <canvas id="captureCanvas" style="display:none;"></canvas>
           <input type="file" id="selfieFile" accept="image/\x2a" capture="user" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;" onchange="selfieFromFile(this)">
+          <div class="d-flex gap-2 flex-wrap mb-3"><button type="button" class="btn btn-outline-primary btn-sm" onclick="document.getElementById('selfieFile').click()"><i class="bi bi-images"></i> Pilih / Upload Foto Manual</button><span class="small text-muted align-self-center">Gunakan galeri HP jika kamera tidak berfungsi.</span></div>
           <div id="statusAbsenGuruBox"><div class="page-loading py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div></div>
         </div>
       </div>
@@ -1297,6 +1299,35 @@ function drawBarcodeGrid() {
 // ============================================================
 // JURNAL PEMBELAJARAN
 // ============================================================
+const LaporanJurnalState = { rows: [] };
+async function renderLaporanJurnal() {
+  const box = document.getElementById('app-container');
+  box.innerHTML = `<div class="card-panel"><div class="panel-header"><h6 class="mb-0"><i class="bi bi-journal-richtext"></i> Laporan Jurnal Pembelajaran Seluruh Guru</h6></div><div class="row g-2 align-items-end mb-3"><div class="col-md-3"><label class="form-label">Dari tanggal</label><input type="date" id="ljDari" class="form-control" onchange="drawLaporanJurnal()"></div><div class="col-md-3"><label class="form-label">Sampai tanggal</label><input type="date" id="ljSampai" class="form-control" onchange="drawLaporanJurnal()"></div><div class="col-md-3"><label class="form-label">Guru</label><input id="ljGuru" class="form-control" placeholder="Cari nama guru" oninput="drawLaporanJurnal()"></div><div class="col-md-3"><label class="form-label">Kelas / Mapel</label><input id="ljCari" class="form-control" placeholder="Cari kelas atau mapel" oninput="drawLaporanJurnal()"></div></div><div class="d-flex justify-content-between align-items-center mb-2"><span class="small text-muted" id="ljJumlah">Memuat data...</span><button class="btn btn-outline-primary btn-sm" onclick="cetakLaporanJurnalPDF()"><i class="bi bi-file-earmark-pdf"></i> Download / Cetak PDF</button></div><div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Guru</th><th>Kelas</th><th>Mapel</th><th>Materi</th><th>Hadir</th><th>Tidak Hadir</th></tr></thead><tbody id="ljTbody"><tr><td colspan="7">${spinnerHtml()}</td></tr></tbody></table></div></div>`;
+  const res = await callServer('getLaporanJurnal', [AppState.token], 90000);
+  if (AppState.currentPage !== 'laporanJurnal') return;
+  if (!res.success) { document.getElementById('ljTbody').innerHTML = `<tr><td colspan="7">${esc(res.message)}</td></tr>`; return; }
+  LaporanJurnalState.rows = Array.isArray(res.data) ? res.data : [];
+  drawLaporanJurnal();
+}
+function jurnalTerfilter() {
+  const dari = (document.getElementById('ljDari') || {}).value || '', sampai = (document.getElementById('ljSampai') || {}).value || '';
+  const guru = ((document.getElementById('ljGuru') || {}).value || '').toLowerCase();
+  const cari = ((document.getElementById('ljCari') || {}).value || '').toLowerCase();
+  return LaporanJurnalState.rows.filter(r => (!dari || r.tanggal >= dari) && (!sampai || r.tanggal <= sampai) && (!guru || String(r.nama_guru).toLowerCase().includes(guru)) && (!cari || (String(r.nama_kelas)+' '+String(r.nama_mapel)).toLowerCase().includes(cari)));
+}
+function drawLaporanJurnal() {
+  const tbody = document.getElementById('ljTbody'); if (!tbody) return;
+  const rows = jurnalTerfilter();
+  document.getElementById('ljJumlah').textContent = `${rows.length} jurnal ditemukan`;
+  tbody.innerHTML = rows.length ? rows.map(r => `<tr><td class="text-nowrap">${esc(fmtTgl(r.tanggal))}</td><td>${esc(r.nama_guru)}</td><td>${esc(r.nama_kelas)}</td><td>${esc(r.nama_mapel)}</td><td>${esc(r.materi)}</td><td>${esc(r.jml_hadir)}</td><td>${esc(r.jml_tidak_hadir)}</td></tr>`).join('') : '<tr><td colspan="7">Tidak ada jurnal pada filter tersebut.</td></tr>';
+}
+function cetakLaporanJurnalPDF() {
+  const rows = jurnalTerfilter();
+  const body = rows.map(r => `<tr><td>${esc(fmtTgl(r.tanggal))}</td><td>${esc(r.nama_guru)}</td><td>${esc(r.nama_kelas)}</td><td>${esc(r.nama_mapel)}</td><td>${esc(r.materi)}</td><td>${esc(r.tujuan_pembelajaran)}</td><td>${esc(r.aktivitas)}</td><td>${esc(r.catatan_refleksi)}</td><td>${esc(r.jml_hadir)}</td><td>${esc(r.jml_tidak_hadir)}</td></tr>`).join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Laporan Jurnal Pembelajaran</title><style>body{font:10px Arial;margin:20px;color:#222}h2{text-align:center;font-size:16px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:5px;vertical-align:top}th{background:#eee}@page{size:landscape;margin:12mm}</style></head><body><h2>LAPORAN JURNAL PEMBELAJARAN</h2><p>Dicetak: ${new Date().toLocaleString('id-ID')} | Jumlah: ${rows.length} jurnal</p><table><thead><tr><th>Tanggal</th><th>Guru</th><th>Kelas</th><th>Mapel</th><th>Materi</th><th>Tujuan</th><th>Aktivitas</th><th>Refleksi</th><th>Hadir</th><th>Tidak hadir</th></tr></thead><tbody>${body}</tbody></table><script>window.onload=()=>window.print();</script></body></html>`;
+  const w = window.open('', '_blank'); if (!w) return showToast('PDF', 'Izinkan pop-up browser untuk mencetak laporan.', 'warning'); w.document.open(); w.document.write(html); w.document.close();
+}
+
 function renderJurnal() {
   const container = document.getElementById('app-container');
   container.innerHTML = `
@@ -4004,7 +4035,7 @@ async function renderSupervisi() {
     <div class="modal fade" id="supDetailModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
       <div class="modal-header"><h5 class="modal-title">Detail Supervisi</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body" id="supDetailBody"></div>
-      <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button></div>
+      <div class="modal-footer"><button class="btn btn-outline-primary" id="supDownloadPdfBtn" onclick="cetakSupervisiPDF()"><i class="bi bi-file-earmark-pdf"></i> Download Hasil Supervisi PDF</button><button class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button></div>
     </div></div></div>`;
   refreshSupervisi();
 }
@@ -4104,8 +4135,10 @@ async function submitSupervisi() {
   bootstrap.Modal.getOrCreateInstance(document.getElementById('supFormModal')).hide();
   refreshSupervisi();
 }
+let SupPdfCurrent = null;
 function lihatSupervisi(i) {
   const x = SupState.tampil[i];
+  SupPdfCurrent = x;
   if (!x) return;
   const baris = SupState.data.indikator.map(k => `<tr><td><span class="text-muted small">${k.kode}</span> ${esc(k.teks)}</td><td class="text-center fw-semibold">${esc(x.skor[k.kode] || '-')}</td></tr>`).join('');
   const blok = (judul, isi) => isi ? `<div class="mb-2"><div class="small text-muted">${judul}</div><div style="white-space:pre-wrap">${esc(isi)}</div></div>` : '';
@@ -4117,6 +4150,16 @@ function lihatSupervisi(i) {
     ${blok('Temuan', x.temuan)}${blok('Rekomendasi', x.rekomendasi)}${blok('Tindak lanjut', x.tindak_lanjut)}`;
   bootstrap.Modal.getOrCreateInstance(document.getElementById('supDetailModal')).show();
 }
+function cetakSupervisiPDF() {
+  const x = SupPdfCurrent;
+  if (!x || !SupState.data) return showToast('PDF', 'Data supervisi tidak ditemukan.', 'warning');
+  const indikator = SupState.data.indikator.map(k => `<tr><td>${esc(k.kode)}</td><td>${esc(k.kelompok)}</td><td>${esc(k.teks)}</td><td style="text-align:center">${esc(x.skor[k.kode] || '-')}</td></tr>`).join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Hasil Supervisi - ${esc(x.nama_guru)}</title><style>body{font:12px Arial,sans-serif;color:#222;margin:28px}h1{font-size:19px;text-align:center;margin:0 0 4px}h2{font-size:14px;margin:20px 0 8px}.sub{text-align:center;color:#555;margin-bottom:22px}.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:7px;vertical-align:top}th{background:#eee}.nilai{font-size:15px;font-weight:bold;margin:12px 0}.blok{margin:12px 0;white-space:pre-wrap}.ttd{margin-top:45px;display:flex;justify-content:flex-end}.ttd div{width:220px;text-align:center}@media print{button{display:none}}</style></head><body><h1>HASIL SUPERVISI PEMBELAJARAN</h1><div class="sub">SIMGURU</div><div class="meta"><div><b>Nama Guru:</b> ${esc(x.nama_guru)}</div><div><b>Tanggal:</b> ${esc(fmtTgl(x.tanggal))}</div><div><b>Kelas:</b> ${esc(x.nama_kelas || '-')}</div><div><b>Mata Pelajaran:</b> ${esc(x.nama_mapel || '-')}</div><div><b>Supervisor:</b> ${esc(x.pencatat || '-')}</div></div><div class="nilai">Nilai: ${esc(x.nilai)} — ${esc(x.predikat)}</div><h2>Penilaian Indikator</h2><table><thead><tr><th>Kode</th><th>Aspek</th><th>Indikator</th><th>Skor</th></tr></thead><tbody>${indikator}</tbody></table><h2>Catatan Supervisi</h2><div class="blok"><b>Temuan:</b><br>${esc(x.temuan || '-')}</div><div class="blok"><b>Rekomendasi:</b><br>${esc(x.rekomendasi || '-')}</div><div class="blok"><b>Tindak Lanjut:</b><br>${esc(x.tindak_lanjut || '-')}</div><div class="ttd"><div>Mengetahui,<br>Supervisor<br><br><br><b>${esc(x.pencatat || '')}</b></div></div><script>window.onload=()=>window.print();</script></body></html>`;
+  const w = window.open('', '_blank');
+  if (!w) return showToast('PDF', 'Izinkan pop-up browser untuk mengunduh PDF.', 'warning');
+  w.document.open(); w.document.write(html); w.document.close();
+}
+
 function hapusSupervisiUI(id) {
   const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('deleteModal'));
   document.querySelector('#deleteModal .modal-body p').textContent = 'Hapus catatan supervisi ini? Tindakan ini tidak dapat dibatalkan.';
