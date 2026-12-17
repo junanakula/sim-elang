@@ -483,6 +483,7 @@ async function renderDashboardMurid() {
   const totalPel=pel.reduce((s,x)=>s+(Number(x.poin)||0),0), totalPres=pres.reduce((s,x)=>s+(Number(x.poin)||0),0);
   // Gunakan nilai POIN PEMBINAAN dari backend, yang mengikuti rumus menu Pelanggaran Siswa.
   const poinPembinaan=Number.isFinite(Number(d.poinPembinaan)) ? Number(d.poinPembinaan) : Math.max(0,totalPel-totalPres);
+  const saldoPoin=Number.isFinite(Number(d.saldoPoin)) ? Number(d.saldoPoin) : Math.max(0,totalPres-totalPel);
   const hadir=attendance.filter(x=>['Hadir','Terlambat'].includes(x.status)).length;
   container.innerHTML=`
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -501,7 +502,8 @@ async function renderDashboardMurid() {
     <div class="row g-3 mb-3">
       <div class="col-6 col-lg-4"><div class="kpi-card"><div class="kpi-label">Catatan Kehadiran</div><div class="kpi-value">${attendance.length}</div><div class="kpi-detail">Hadir/terlambat: ${hadir}</div></div></div>
       <div class="col-6 col-lg-4"><div class="kpi-card"><div class="kpi-label">Poin (-)</div><div class="kpi-value text-danger">${totalPel}</div><div class="kpi-detail">${pel.length} catatan pelanggaran</div></div></div>
-      <div class="col-6 col-lg-4"><div class="kpi-card"><div class="kpi-label">Poin (+)</div><div class="kpi-value text-success">${totalPres}</div><div class="kpi-detail">${pres.length} catatan prestasi</div></div></div>
+      <div class="col-6 col-lg-3"><div class="kpi-card"><div class="kpi-label">Poin (+)</div><div class="kpi-value text-success">${totalPres}</div><div class="kpi-detail">${pres.length} catatan prestasi</div></div></div>
+      <div class="col-6 col-lg-3"><div class="kpi-card"><div class="kpi-label">Saldo Poin</div><div class="kpi-value text-success">${saldoPoin}</div><div class="kpi-detail">Sisa poin prestasi setelah dikurangi pelanggaran</div></div></div>
     </div>
     <div class="card-panel mb-3"><div class="panel-header"><h6 class="mb-0"><i class="bi bi-calendar-check"></i> Laporan Kehadiran Saya</h6></div>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Status</th><th>Jam Masuk</th><th>Jam Pulang</th><th>Keterangan</th></tr></thead><tbody>
@@ -2707,12 +2709,19 @@ const LapState = { data: null, kelasList: [] };
 const JSPDF_URL = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js';
 const AUTOTABLE_URL = 'https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js';
 
+const _skripSedangDimuat = Object.create(null);
 function muatSkripSekali(url) {
-  return new Promise((resolve, reject) => {
+  if (url.includes('jspdf.umd.min.js') && window.jspdf && window.jspdf.jsPDF) return Promise.resolve();
+  if (url.includes('jspdf.plugin.autotable.min.js') && window.jspdf && window.jspdf.jsPDF && typeof new window.jspdf.jsPDF().autoTable === 'function') return Promise.resolve();
+  if (_skripSedangDimuat[url]) return _skripSedangDimuat[url];
+  _skripSedangDimuat[url] = new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = url; s.onload = resolve; s.onerror = () => reject(new Error('Gagal memuat ' + url));
+    s.src = url; s.async = true;
+    s.onload = resolve;
+    s.onerror = () => { delete _skripSedangDimuat[url]; reject(new Error('Gagal memuat ' + url)); };
     document.head.appendChild(s);
   });
+  return _skripSedangDimuat[url];
 }
 async function pastikanPustakaPdf() {
   if (!(window.jspdf && window.jspdf.jsPDF)) await muatSkripSekali(JSPDF_URL);
@@ -2740,13 +2749,15 @@ async function renderLaporan() {
           </select></div>
         <div class="col-6 col-md-2"><label class="form-label small mb-1">Periode</label>
           <select id="lapPeriode" class="form-select form-select-sm" onchange="lapUbahPeriode()">
-            <option value="harian">Harian</option><option value="bulanan">Bulanan</option><option value="tahunan">Tahunan</option></select></div>
+            <option value="harian">Harian</option><option value="bulanan">Bulanan</option><option value="semester">Semester (6 Bulan)</option><option value="tahunan">Tahunan</option></select></div>
         <div class="col-6 col-md-2" id="lapWrapTanggal"><label class="form-label small mb-1">Tanggal</label>
           <input type="date" id="lapTanggal" class="form-control form-control-sm" value="${hari}"></div>
         <div class="col-6 col-md-2" id="lapWrapBulan" style="display:none;"><label class="form-label small mb-1">Bulan</label>
           <select id="lapBulan" class="form-select form-select-sm">${BULAN_ID.map((b, i) => `<option value="${i + 1}" ${i + 1 === mNow ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
         <div class="col-6 col-md-2" id="lapWrapTahun" style="display:none;"><label class="form-label small mb-1">Tahun</label>
           <select id="lapTahun" class="form-select form-select-sm">${tahun.map(y => `<option>${y}</option>`).join('')}</select></div>
+        <div class="col-6 col-md-2" id="lapWrapSemester" style="display:none;"><label class="form-label small mb-1">Semester</label>
+          <select id="lapSemester" class="form-select form-select-sm"><option value="1" ${mNow <= 6 ? 'selected' : ''}>Semester 1 (Jan–Jun)</option><option value="2" ${mNow > 6 ? 'selected' : ''}>Semester 2 (Jul–Des)</option></select></div>
         <div class="col-6 col-md-2" id="lapWrapKelas"><label class="form-label small mb-1"><i class="bi bi-funnel"></i> Filter kelas</label>
           <select id="lapKelas" class="form-select form-select-sm" onchange="lapGantiKelas()"><option value="">Pilih kelas</option>${LapState.kelasList.map(k => `<option value="${esc(k)}">Kelas ${esc(k)}</option>`).join('')}</select></div>
         <div class="col-6 col-md-2" id="lapWrapStatus"><label class="form-label small mb-1">Filter status</label>
@@ -2795,6 +2806,8 @@ function lapUbahPeriode() {
   document.getElementById('lapWrapTanggal').style.display = p === 'harian' ? '' : 'none';
   document.getElementById('lapWrapBulan').style.display = p === 'bulanan' ? '' : 'none';
   document.getElementById('lapWrapTahun').style.display = p === 'harian' ? 'none' : '';
+  const wrapSemester = document.getElementById('lapWrapSemester');
+  if (wrapSemester) wrapSemester.style.display = p === 'semester' ? '' : 'none';
   const cb = document.getElementById('lapSertakanHadir');
   if (cb) cb.checked = p === 'harian'; // laporan harian umumnya butuh daftar lengkap
 }
@@ -2802,7 +2815,9 @@ function lapParam() {
   const p = document.getElementById('lapPeriode').value;
   if (p === 'harian') return document.getElementById('lapTanggal').value;
   const th = document.getElementById('lapTahun').value;
-  return p === 'bulanan' ? th + '-' + String(document.getElementById('lapBulan').value).padStart(2, '0') : th;
+  if (p === 'bulanan') return th + '-' + String(document.getElementById('lapBulan').value).padStart(2, '0');
+  if (p === 'semester') return th + '-' + document.getElementById('lapSemester').value;
+  return th;
 }
 
 async function tampilkanLaporan() {
@@ -3540,7 +3555,9 @@ function lpHitung() {
     ring.poin += r.poin;
     if (ring[r.kategori] !== undefined) ring[r.kategori]++;
     const s = siswa[r.id_murid] || (siswa[r.id_murid] = { id_murid: r.id_murid, nama: r.nama, NIS: r.NIS, kelas: r.kelas, jumlah: 0, poin: 0, kumulatif: d.kumulatif[r.id_murid] || 0,
-      prestasi: (d.prestasi || {})[r.id_murid] || 0, bersih: hitungBersih(d.kumulatif[r.id_murid] || 0, (d.prestasi || {})[r.id_murid] || 0).bersih });
+      prestasi: (d.prestasi || {})[r.id_murid] || 0,
+      bersih: hitungBersih(d.kumulatif[r.id_murid] || 0, (d.prestasi || {})[r.id_murid] || 0).bersih,
+      saldo: hitungBersih(d.kumulatif[r.id_murid] || 0, (d.prestasi || {})[r.id_murid] || 0).saldo });
     s.jumlah++; s.poin += r.poin;
     const j = jenis[r.pelanggaran] || (jenis[r.pelanggaran] = { pelanggaran: r.pelanggaran, kategori: r.kategori, jumlah: 0, poin: 0 });
     j.jumlah++; j.poin += r.poin;
@@ -3556,7 +3573,7 @@ function lpHitung() {
       .sort((a, b) => a.kelas.localeCompare(b.kelas, 'id', { numeric: true }))
   };
 }
-const LP_KOL_SISWA = [{ h: 'Nama Siswa', k: 'nama', w: 30 }, { h: 'NIS', k: 'NIS', w: 14 }, { h: 'Kelas', k: 'kelas', w: 10 }, { h: 'Jml Pelanggaran', k: 'jumlah', w: 15 }, { h: 'Poin Periode', k: 'poin', w: 13 }, { h: 'Total Pelanggaran (kumulatif)', k: 'kumulatif', w: 18 }, { h: 'Poin Prestasi', k: 'prestasi', w: 13 }, { h: 'Poin Pembinaan', k: 'bersih', w: 12 }];
+const LP_KOL_SISWA = [{ h: 'Nama Siswa', k: 'nama', w: 27 }, { h: 'NIS', k: 'NIS', w: 12 }, { h: 'Kelas', k: 'kelas', w: 9 }, { h: 'Jml Pelanggaran', k: 'jumlah', w: 13 }, { h: 'Poin Periode', k: 'poin', w: 11 }, { h: 'Total Pelanggaran', k: 'kumulatif', w: 14 }, { h: 'Poin Prestasi', k: 'prestasi', w: 11 }, { h: 'Poin Pembinaan', k: 'bersih', w: 12 }, { h: 'Saldo Poin (+)', k: 'saldo', w: 11 }];
 const LP_KOL_JENIS = [{ h: 'Pelanggaran', k: 'pelanggaran', w: 40 }, { h: 'Kategori', k: 'kategori', w: 10 }, { h: 'Jumlah Kasus', k: 'jumlah', w: 13 }, { h: 'Total Poin', k: 'poin', w: 11 }];
 const LP_KOL_KELAS = [{ h: 'Kelas', k: 'kelas', w: 12 }, { h: 'Siswa Terlibat', k: 'siswa', w: 14 }, { h: 'Jumlah Kasus', k: 'kasus', w: 13 }, { h: 'Total Poin', k: 'poin', w: 11 }];
 const LP_KOL_DETAIL = [{ h: 'Tanggal', k: 'tanggal', w: 11 }, { h: 'Jam', k: 'jam', w: 7 }, { h: 'Nama Siswa', k: 'nama', w: 26 }, { h: 'NIS', k: 'NIS', w: 12 }, { h: 'Kelas', k: 'kelas', w: 8 },
