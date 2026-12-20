@@ -1,0 +1,17 @@
+[data-pwa-install][hidden] { display: none !important; }
+.pwa-install {
+  display: inline-flex; align-items: center; justify-content: center; gap: .6rem;
+  font-size: .82rem; font-weight: 650; line-height: 1.4; border-radius: .75rem;
+  padding: .7rem .9rem; cursor: pointer; transition: background .15s ease, border-color .15s ease;
+}
+.pwa-install:focus-visible { outline: 2px solid #4baac7; outline-offset: 3px; }
+.pwa-install-login { width: 100%; margin-top: .8rem; color: var(--text-primary); background: transparent; border: 1px solid var(--border-color); }
+.pwa-install-login:hover { background: var(--bg-canvas); border-color: #6a9bb0; }
+.pwa-install-sidebar { width: 100%; justify-content: flex-start; margin-bottom: .55rem; color: #e1eef8; background: rgba(255, 255, 255, .075); border: 1px solid rgba(255, 255, 255, .16); }
+.pwa-install-sidebar:hover { background: rgba(255, 255, 255, .15); }
+.pwa-help { margin: auto; max-width: min(420px, calc(100vw - 32px)); padding: 1.5rem; border: 1px solid var(--border-color); border-radius: 18px; background: var(--bg-card, #fff); color: var(--text-primary); box-shadow: 0 20px 75px #0c223a44; }
+.pwa-help::backdrop { background: rgba(15,35,54,.55); backdrop-filter: blur(4px); }
+.pwa-help h2 { font-size: 1.2rem; font-weight: 700; margin: 0 0 .8rem; }
+.pwa-help p { font-size: .9rem; line-height: 1.6; margin: 0 0 1.1rem; }
+.pwa-help form { margin: 0; display: flex; justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) { .pwa-install { transition: none; } }

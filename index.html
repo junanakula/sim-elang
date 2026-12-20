@@ -3,6 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#142a41">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ELANG">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
   <title>ELANG — Evaluasi dan Laporan Aktivitas Guru dan Siswa</title>
 
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -13,6 +20,8 @@
   
 
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/dashboard-glass.css?v=5.1">
+  <link rel="stylesheet" href="css/pwa.css?v=5.2">
 </head>
 <body>
 
@@ -47,6 +56,9 @@
           <span class="btn-label">Masuk</span>
         </button>
       </form>
+      <button type="button" class="pwa-install pwa-install-login" data-pwa-install hidden>
+        <i class="bi bi-download" aria-hidden="true"></i> Pasang aplikasi
+      </button>
       <p class="login-footnote">ELANG · Created by PURNOMO SIDIK</p>
     </div>
   </div>
@@ -75,7 +87,7 @@
         <div class="app-logo"><i class="bi bi-mortarboard-fill"></i></div>
         <div>
           <h6 id="appTitleSidebar">SIMGURU</h6>
-          <span class="app-version">v1.4</span>
+          <span class="app-version">v5.2</span>
         </div>
       </div>
       <ul id="sidebarNav" class="sidebar-nav"><!-- Diisi dinamis --></ul>
@@ -85,6 +97,9 @@
           <label class="switch"><input type="checkbox" id="darkModeToggle" onchange="toggleDarkMode()"><span class="slider"></span></label>
           <i class="bi bi-moon-stars-fill"></i>
         </div>
+        <button type="button" class="pwa-install pwa-install-sidebar" data-pwa-install hidden>
+          <i class="bi bi-download" aria-hidden="true"></i> Pasang aplikasi
+        </button>
         <a href="javascript:void(0)" onclick="handleLogout()" class="logout-link"><i class="bi bi-box-arrow-left"></i> Keluar</a>
       </div>
     </nav>
@@ -156,6 +171,12 @@
     </div>
   </div>
 
+  <dialog id="pwaHelpDialog" class="pwa-help" aria-labelledby="pwaHelpTitle">
+    <h2 id="pwaHelpTitle">Pasang ELANG</h2>
+    <p id="pwaHelpText"></p>
+    <form method="dialog"><button type="submit" class="btn btn-primary">Tutup</button></form>
+  </dialog>
+
   <!-- Toast -->
   <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:2000;">
     <div id="appToast" class="toast" role="alert">
@@ -184,6 +205,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
   <script defer src="js/config.js"></script>
-  <script defer src="js/app.js"></script>
+  <script defer src="js/app.js?v=5.1"></script>
+  <script defer src="js/pwa.js?v=5.2"></script>
 </body>
 </html>

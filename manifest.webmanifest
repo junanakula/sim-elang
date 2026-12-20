@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "ELANG – SIMGURU",
+  "short_name": "ELANG",
+  "description": "Evaluasi dan laporan aktivitas guru dan siswa.",
+  "lang": "id",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eaf0f7",
+  "theme_color": "#142a41",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

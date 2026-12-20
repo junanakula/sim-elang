@@ -1,6 +1,6 @@
 window.__simguruBooted = true;
 /* ============================================================
-   SIMGURU — Frontend Logic — v1.3
+   SIMGURU — Frontend Logic — V5
    Arsitektur SPA murni: doGet() hanya sekali, seluruh navigasi
    berikutnya ditangani di sini tanpa reload / tanpa mengubah URL.
 
@@ -16,7 +16,7 @@ window.__simguruBooted = true;
 const AppState = {
   token: null, nama: '', peran: [], peranUtama: '', labelPeran: [], menu: [],
   currentPage: 'dashboard', mediaStream: null, capturedPhoto: null, geo: null,
-  chartInstances: {}, logoSrc: '', previewUrl: null
+  chartInstances: {}, dashboardData: null, logoSrc: '', previewUrl: null
 };
 
 const MENU_DEFS = {
@@ -30,6 +30,8 @@ const MENU_DEFS = {
   pelanggaran:    { label: 'Pelanggaran Siswa', icon: 'bi-exclamation-octagon', section: 'Kesiswaan' },
   prestasi:       { label: 'Prestasi Siswa', icon: 'bi-award', section: 'Kesiswaan' },
   laporanPelanggaran: { label: 'Laporan Pelanggaran', icon: 'bi-file-earmark-ruled', section: 'Kesiswaan' },
+  piketSiswa: { label: 'Absen Piket Siswa', icon: 'bi-calendar-check', section: 'Kesiswaan' },
+  laporanPiketSiswa: { label: 'Laporan Piket Siswa', icon: 'bi-file-earmark-spreadsheet', section: 'Kesiswaan' },
   absensiGuru:    { label: 'Absensi Guru (GPS)', icon: 'bi-camera-fill', section: 'Akademik' },
   scanGerbang:    { label: 'Absen Siswa', icon: 'bi-upc-scan', section: 'Akademik' },
   absenSiswa:     { label: 'Absen Siswa', icon: 'bi-upc-scan', section: 'Akademik' },
@@ -196,8 +198,8 @@ function updateClock() {
   const el = document.getElementById('clockText');
   if (!el) return;
   const now = new Date();
-  el.textContent = now.toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'short' }) + ' · ' +
-    now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+  el.textContent = now.toLocaleDateString('id-ID', { timeZone:'Asia/Jakarta', weekday: 'long', day: '2-digit', month: 'short' }) + ' · ' +
+    now.toLocaleTimeString('id-ID', { timeZone:'Asia/Jakarta', hour: '2-digit', minute: '2-digit' }) + ' WIB';
 }
 
 // ============================================================
@@ -214,8 +216,12 @@ function toggleDarkMode() {
   const next = current === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
   Store.set('l', 'simguru_theme', next);
-  Object.values(AppState.chartInstances).forEach(c => c && c.update && c.update());
+  // Diagram canvas perlu digambar ulang agar warna teks/garis mengikuti tema baru.
   if (document.getElementById('chartGuruHadir')) renderGuruChart();
+  if (AppState.dashboardData) {
+    renderTrenChart(AppState.dashboardData.trend);
+    renderPieMurid(AppState.dashboardData.murid);
+  }
 }
 
 // ============================================================
@@ -332,6 +338,12 @@ function navigateTo(pageKey) {
   if (!MENU_DEFS[pageKey]) return;
   navToken++;
   AppState.currentPage = pageKey;
+  const dashboard = pageKey === 'dashboard' || pageKey === 'berandaMurid';
+  const shell = document.getElementById('appShell');
+  if (shell) shell.classList.toggle('glassy-dashboard', dashboard);
+  Object.values(AppState.chartInstances).forEach(c => { if (c && c.destroy) c.destroy(); });
+  AppState.chartInstances = {};
+  AppState.dashboardData = null;
   document.getElementById('pageTitle').textContent = MENU_DEFS[pageKey].label;
   document.querySelectorAll('.nav-item-link, .bn-item').forEach(el => el.classList.toggle('active', el.dataset.page === pageKey));
   toggleSidebar(true);
@@ -350,7 +362,8 @@ function navigateTo(pageKey) {
     jurnal: renderJurnal, pengaturan: renderPengaturan,
     manajemenUser: renderManajemenUser, logAktivitas: renderLogAktivitas, profil: renderProfil,
     tahunAjaran: renderTahunAjaran, backupDb: renderBackupDb,
-    supervisi: renderSupervisi, kirimLaporan: renderKirimLaporan
+    supervisi: renderSupervisi, kirimLaporan: renderKirimLaporan,
+    piketSiswa: renderPiketSiswaV5, laporanPiketSiswa: renderLaporanPiketV5
   };
   safeRun('app-container', () => {
     (renderers[pageKey] || (() => { container.innerHTML = '<div class="empty-state"><i class="bi bi-tools"></i>Modul ini akan tersedia pada Fase 2.</div>'; }))();
@@ -472,6 +485,59 @@ async function bukaPratinjauServer(fnName, idRec, judul) {
 // DASHBOARD ANALITIK
 // ============================================================
 
+// Presentasi dashboard V5.1: nilai asli dari API, tanpa data atau tren buatan.
+function dashNumberV51(v) { return v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) ? Number(v).toLocaleString('id-ID',{maximumFractionDigits:20}) : '—'; }
+function dashPercentV51(v) { const n = dashNumberV51(v); return n === '—' ? n : n + '%'; }
+function dashMeterV51(v, label) {
+  const n = Math.max(0, Math.min(100, Number(v) || 0));
+  return `<div class="dash-meter" role="progressbar" aria-label="${esc(label)}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100"><span style="--dash-progress:${n}%"></span></div>`;
+}
+function dashKpiHeaderV51(icon, label) {
+  return `<div class="dash-kpi-head"><span class="dash-kpi-icon" aria-hidden="true"><i class="bi ${icon}"></i></span><div class="kpi-label">${esc(label)}</div></div>`;
+}
+function dashStatV51(label, val, color) {
+  return `<span class="dash-stat"><span class="dash-status-dot" style="background:${color}"></span><span>${esc(label)}</span><b>${dashNumberV51(val)}</b></span>`;
+}
+function dashHeaderV51(title, subtitle, page, actions = '') {
+  const date = new Date().toLocaleDateString('id-ID', {timeZone:'Asia/Jakarta',weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  return `<section class="dash-hero" aria-label="${esc(title)}">
+    <div class="dash-hero-copy">
+      <div class="dash-hero-date"><i class="bi bi-calendar3" aria-hidden="true"></i> ${esc(date)}</div>
+      <h2>${esc(title)}</h2>
+      <p>${esc(subtitle)}</p>
+    </div>
+    <div class="dash-hero-actions">
+      <span class="dash-refresh-time">Dimuat ${esc(nowHHmmWIB())} WIB</span>
+      <div class="dash-hero-buttons">${actions}<button type="button" class="btn dash-refresh" onclick="navigateTo('${page}')"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Muat ulang</button></div>
+    </div>
+  </section>`;
+}
+function dashAttendanceCardV51(label, icon, data, kind) {
+  const d = data || {}, isGuru = kind === 'guru';
+  return `<article class="kpi-card dash-kpi dash-kpi-${kind}">
+    ${dashKpiHeaderV51(icon,label)}
+    <div class="kpi-value">${dashPercentV51(d.persen)}</div>
+    <div class="dash-kpi-context">${dashNumberV51(d.total)} ${isGuru ? 'guru &amp; staf' : 'siswa'}</div>
+    ${dashMeterV51(d.persen,label)}
+    <div class="dash-stat-grid">
+      ${dashStatV51('Hadir',d.hadir,'#10b981')}
+      ${dashStatV51('Terlambat',d.terlambat,'#d97706')}
+      ${dashStatV51('Sakit',d.sakit,'#0284c7')}
+      ${dashStatV51('Izin',d.izin,'#7c3aed')}
+      ${dashStatV51('Alpa',d.alpa || 0,'#dc2626')}
+      ${dashStatV51('Belum tercatat',isGuru ? d.belum : d.belumScan,'#94a3b8')}
+    </div>
+  </article>`;
+}
+function dashSimpleKpiV51({label,icon,kind,value,detail,meter=null}) {
+  return `<article class="kpi-card dash-kpi dash-kpi-${kind}">
+    ${dashKpiHeaderV51(icon,label)}
+    <div class="kpi-value">${esc(value)}</div>
+    <div class="dash-kpi-context">${esc(detail)}</div>
+    ${meter === null ? '' : dashMeterV51(meter,label)}
+  </article>`;
+}
+
 async function renderDashboardMurid() {
   const container = document.getElementById('app-container'), myToken = navToken;
   container.innerHTML = `<div class="card-panel">${spinnerHtml()}</div>`;
@@ -486,24 +552,18 @@ async function renderDashboardMurid() {
   const saldoPoin=Number.isFinite(Number(d.saldoPoin)) ? Number(d.saldoPoin) : Math.max(0,totalPres-totalPel);
   const hadir=attendance.filter(x=>['Hadir','Terlambat'].includes(x.status)).length;
   container.innerHTML=`
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <div><h4 class="mb-1" style="font-weight:800">Laporan Saya</h4><div class="text-secondary small">${esc(m.nama)} · NIS ${esc(m.NIS)} · Kelas ${esc(m.kelas)}</div></div>
-      <button class="btn btn-ghost btn-sm" onclick="navigateTo('berandaMurid')"><i class="bi bi-arrow-clockwise"></i> Muat Ulang</button>
+    ${dashHeaderV51('Laporan saya', `${m.nama || ''} · NIS ${m.NIS || '—'} · Kelas ${m.kelas || '—'}`, 'berandaMurid')}
+    <div class="dash-kpi-grid dash-student-kpis">
+      ${dashSimpleKpiV51({label:'Catatan kehadiran',icon:'bi-calendar-check',kind:'guru',value:dashNumberV51(attendance.length),detail:'Hadir / terlambat: '+dashNumberV51(hadir)})}
+      ${dashSimpleKpiV51({label:'Poin pelanggaran (−)',icon:'bi-exclamation-circle',kind:'violation',value:dashNumberV51(totalPel),detail:dashNumberV51(pel.length)+' catatan pelanggaran'})}
+      ${dashSimpleKpiV51({label:'Poin prestasi (+)',icon:'bi-award',kind:'murid',value:dashNumberV51(totalPres),detail:dashNumberV51(pres.length)+' catatan prestasi'})}
+      ${dashSimpleKpiV51({label:'Saldo poin',icon:'bi-wallet2',kind:'saldo',value:dashNumberV51(saldoPoin),detail:'Sisa poin prestasi'})}
     </div>
-    <div class="card-panel mb-3" style="border:2px solid #f2b8bd;background:linear-gradient(120deg,#fff7f7 0%,var(--bg-card) 72%);box-shadow:0 5px 18px rgba(185,28,28,.10);">
-      <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
-        <div class="d-flex align-items-center gap-3">
-          <div class="d-flex align-items-center justify-content-center rounded-3" style="width:54px;height:54px;background:#fee2e2;color:#b91c1c;font-size:1.5rem"><i class="bi bi-exclamation-triangle-fill"></i></div>
-          <div><div class="small fw-bold text-danger text-uppercase" style="letter-spacing:.06em">Poin Pembinaan</div><div class="small text-secondary">Sesuai POIN PEMBINAAN pada menu Pelanggaran Siswa</div></div>
-        </div>
-        <div class="text-end"><div class="fw-bold text-danger" style="font-size:2.35rem;line-height:1">${poinPembinaan}</div><div class="small text-secondary">${pel.length} catatan pelanggaran</div></div>
+    <div class="card-panel dash-coaching ${poinPembinaan > 0 ? 'dash-coaching-attention' : ''} mb-3">
+      <div class="dash-coaching-main"><span class="dash-coaching-icon" aria-hidden="true"><i class="bi bi-clipboard-check"></i></span>
+        <div><h6>Poin Pembinaan</h6><p>Sesuai perhitungan pada menu Pelanggaran Siswa</p></div>
       </div>
-    </div>
-    <div class="row g-3 mb-3">
-      <div class="col-6 col-lg-4"><div class="kpi-card"><div class="kpi-label">Catatan Kehadiran</div><div class="kpi-value">${attendance.length}</div><div class="kpi-detail">Hadir/terlambat: ${hadir}</div></div></div>
-      <div class="col-6 col-lg-4"><div class="kpi-card"><div class="kpi-label">Poin (-)</div><div class="kpi-value text-danger">${totalPel}</div><div class="kpi-detail">${pel.length} catatan pelanggaran</div></div></div>
-      <div class="col-6 col-lg-3"><div class="kpi-card"><div class="kpi-label">Poin (+)</div><div class="kpi-value text-success">${totalPres}</div><div class="kpi-detail">${pres.length} catatan prestasi</div></div></div>
-      <div class="col-6 col-lg-3"><div class="kpi-card"><div class="kpi-label">Saldo Poin</div><div class="kpi-value text-success">${saldoPoin}</div><div class="kpi-detail">Sisa poin prestasi setelah dikurangi pelanggaran</div></div></div>
+      <strong>${dashNumberV51(poinPembinaan)}</strong>
     </div>
     <div class="card-panel mb-3"><div class="panel-header"><h6 class="mb-0"><i class="bi bi-calendar-check"></i> Laporan Kehadiran Saya</h6></div>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Status</th><th>Jam Masuk</th><th>Jam Pulang</th><th>Keterangan</th></tr></thead><tbody>
@@ -525,70 +585,50 @@ async function renderDashboard() {
   safeRun('app-container', () => {
     if (!res.success) { container.innerHTML = emptyState(res.message); return; }
     const d = res.data;
+    if (d.dashboardPiket) {
+      const actions = `<button class="btn dash-primary-action" onclick="navigateTo('absenSiswa')"><i class="bi bi-qr-code-scan"></i> Absen siswa</button><button class="btn dash-refresh" onclick="navigateTo('piketSiswa')"><i class="bi bi-calendar-check"></i> Absen piket siswa</button>`;
+      container.innerHTML = dashHeaderV51('Dashboard petugas piket','Kehadiran siswa dan peringkat saldo poin.', 'dashboard',actions) + topSaldoHtmlV5(d.topSaldo);
+      return;
+    }
+    AppState.dashboardData = d;
+    const aksi = AppState.menu.includes('laporan') ? `<button class="btn dash-primary-action" onclick="navigateTo('laporan')"><i class="bi bi-file-earmark-bar-graph"></i> Laporan kehadiran</button>` : '';
     container.innerHTML = `
-      <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-        <div><h4 class="mb-0" style="font-family:var(--font-display);font-weight:800;">Dashboard Analitik Real-Time</h4>
-        <span class="text-secondary small">Monitoring kehadiran guru, murid, dan keterlaksanaan pembelajaran hari ini.</span></div>
-        <button class="btn btn-ghost btn-sm" onclick="navigateTo('dashboard')"><i class="bi bi-arrow-clockwise"></i> Muat Ulang</button>
-      </div>
-      <div class="row g-3 mb-3">
-        <div class="col-6 col-lg-3">
-          <div class="kpi-card">
-            <div class="kpi-label">Kehadiran Guru</div>
-            <div class="kpi-value">${d.guru.persen}%</div>
-            <div class="kpi-detail"><span><span class="dot" style="background:var(--secondary)"></span>${d.guru.hadir} Hadir</span><span><span class="dot" style="background:var(--tertiary)"></span>${d.guru.terlambat} Terlambat</span></div>
-            <div class="kpi-detail mt-1"><span><span class="dot" style="background:#3B82F6"></span>${d.guru.sakit} Sakit</span><span><span class="dot" style="background:#6366F1"></span>${d.guru.izin} Izin</span><span><span class="dot" style="background:#EF4444"></span>${d.guru.alpa || 0} Alpa</span></div>
+      ${dashHeaderV51('Ringkasan sekolah hari ini','Kehadiran, jurnal pembelajaran, dan aktivitas sekolah.', 'dashboard',aksi)}
+      <section class="dash-kpi-grid" aria-label="Statistik sekolah hari ini">
+        ${dashAttendanceCardV51('Kehadiran guru','bi-person-video3',d.guru,'guru')}
+        ${dashAttendanceCardV51('Kehadiran siswa','bi-people',d.murid,'murid')}
+        ${dashSimpleKpiV51({label:'Kelengkapan jurnal',icon:'bi-journal-check',kind:'jurnal',value:dashPercentV51(d.jurnal.persen),detail:`${dashNumberV51(d.jurnal.terisi)} dari ${dashNumberV51(d.jurnal.total)} sesi terisi`,meter:d.jurnal.persen})}
+        <article class="kpi-card dash-kpi dash-kpi-total">
+          ${dashKpiHeaderV51('bi-buildings','Warga sekolah')}
+          <div class="kpi-value">${dashNumberV51(Number(d.guru.total)+Number(d.murid.total))}</div>
+          <dl class="dash-population"><div><dt>Guru &amp; staf</dt><dd>${dashNumberV51(d.guru.total)}</dd></div><div><dt>Siswa</dt><dd>${dashNumberV51(d.murid.total)}</dd></div></dl>
+        </article>
+      </section>
+      <section class="dash-charts-grid" aria-label="Grafik kehadiran">
+        <div class="card-panel dash-chart-card">
+          <div class="panel-header dash-panel-heading"><h6><i class="bi bi-graph-up text-primary" aria-hidden="true"></i> Tren kehadiran mingguan</h6></div>
+          <div class="dash-trend-canvas"><canvas id="chartTren" role="img" aria-label="Persentase kehadiran guru dan siswa per hari"></canvas></div>
+          <div id="dashTrenFallback" class="dash-chart-fallback" hidden></div>
+        </div>
+        <div class="card-panel dash-chart-card">
+          <div class="panel-header dash-panel-heading"><h6><i class="bi bi-pie-chart text-primary" aria-hidden="true"></i> Kehadiran siswa hari ini</h6></div>
+          <div class="dash-donut-layout">
+            <div class="dash-donut-canvas">
+              <canvas id="chartPieMurid" role="img" aria-label="Diagram donat status kehadiran siswa hari ini"></canvas>
+              <div id="dashDonutCenter" class="dash-donut-center" aria-hidden="true"><strong>${dashPercentV51(d.murid.persen)}</strong><span>Hadir / terlambat</span></div>
+            </div>
+            <div id="pieMuridKeys" class="dash-donut-legend"></div>
           </div>
         </div>
-        <div class="col-6 col-lg-3">
-          <div class="kpi-card">
-            <div class="kpi-label">Kehadiran Murid</div>
-            <div class="kpi-value">${d.murid.persen}%</div>
-            <div class="kpi-detail"><span><span class="dot" style="background:var(--secondary)"></span>${d.murid.hadir} Hadir</span><span><span class="dot" style="background:#EF4444"></span>${d.murid.belumScan} Belum Tercatat</span></div>
-            <div class="kpi-detail mt-1"><span><span class="dot" style="background:#3B82F6"></span>${d.murid.sakit} Sakit</span><span><span class="dot" style="background:#6366F1"></span>${d.murid.izin} Izin</span><span><span class="dot" style="background:#EF4444"></span>${d.murid.alpa} Alpa</span></div>
-          </div>
-        </div>
-        <div class="col-6 col-lg-3">
-          <div class="kpi-card">
-            <div class="kpi-label">Kelengkapan Jurnal</div>
-            <div class="kpi-value">${d.jurnal.persen}%</div>
-            <div class="kpi-detail"><span>${d.jurnal.terisi} dari ${d.jurnal.total} sesi terisi</span></div>
-          </div>
-        </div>
-        <div class="col-6 col-lg-3">
-          <div class="kpi-card">
-            <div class="kpi-label">Total Warga Sekolah</div>
-            <div class="kpi-value">${d.guru.total + d.murid.total}</div>
-            <div class="kpi-detail"><span>${d.guru.total} Guru &amp; Staf</span><span>${d.murid.total} Murid</span></div>
-          </div>
-        </div>
-      </div>
+      </section>
       ${guruHadirCardHtml(d.guruDetail)}
+      ${topSaldoHtmlV5(d.topSaldo)}
       ${piketCardHtml(d.piket)}
       <div id="supMount"></div>
       <div id="jdMount"></div>
-      <div class="row g-3">
-        <div class="col-lg-5">
-          <div class="card-panel h-100">
-            <div class="panel-header"><h6 class="mb-0"><i class="bi bi-pie-chart-fill text-primary"></i> Persentase Kehadiran Siswa Hari Ini</h6></div>
-            <div style="position:relative;height:210px"><canvas id="chartPieMurid" role="img" aria-label="Diagram pie persentase kehadiran siswa hari ini"></canvas></div>
-            <div id="pieMuridKeys" class="mt-3"></div>
-          </div>
-        </div>
-        <div class="col-lg-7">
-          <div class="card-panel h-100">
-            <div class="panel-header"><h6 class="mb-0">Tren Kehadiran Mingguan</h6></div>
-            <canvas id="chartTren" height="110"></canvas>
-          </div>
-        </div>
-        <div class="col-12">
-          <div class="card-panel">
-            <div class="panel-header"><h6 class="mb-0"><i class="bi bi-lightbulb text-warning"></i> Ringkasan Otomatis</h6></div>
-            <ul class="mb-0" style="padding-left:1.1rem;font-size:0.87rem;color:var(--text-secondary);">
-              ${d.insights.map(i => `<li class="mb-2">${esc(i)}</li>`).join('')}
-            </ul>
-          </div>
-        </div>
+      <div class="card-panel dash-summary">
+        <div class="panel-header dash-panel-heading"><h6><i class="bi bi-lightbulb" aria-hidden="true"></i> Ringkasan otomatis</h6></div>
+        ${(d.insights || []).length ? `<ul class="dash-insight-list">${d.insights.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '<p class="text-muted small mb-0">Belum ada ringkasan untuk hari ini.</p>'}
       </div>
     `;
     drawGuruDetail();
@@ -611,7 +651,7 @@ const GD_STATUS = [
 ];
 function guruHadirCardHtml(list) {
   AppState.gd = { list: list || [], filter: '' };
-  return `<div class="card-panel mb-3">
+  return `<div class="card-panel mb-3 dash-guru-chart">
       <div class="panel-header d-flex flex-wrap justify-content-between align-items-center">
         <h6 class="mb-0"><i class="bi bi-bar-chart-fill text-primary"></i> Kehadiran Guru Hari Ini</h6>
         <span class="text-muted small ms-auto">${(list || []).length} guru aktif · klik batang untuk melihat nama</span>
@@ -654,7 +694,7 @@ function renderGuruChart() {
     data: { labels: GD_STATUS.map(s => s.label), datasets: [{ data: counts, backgroundColor: warna, hoverBackgroundColor: GD_STATUS.map(s => gdWarna(s, isDark, false)),
       borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 56, categoryPercentage: 0.7 }] },
     options: {
-      responsive: true, maintainAspectRatio: false, animation: st.sudahDigambar ? false : { duration: 250 },
+      responsive: true, maintainAspectRatio: false, animation: st.sudahDigambar ? false : dashChartMotionV51(),
       layout: { padding: { top: 18 } },
       plugins: {
         legend: { display: false },
@@ -728,24 +768,44 @@ function renderPieMurid(m) {
   });
   const total = items.reduce((a, x) => a + x.n, 0);
   const pct = n => (total ? Math.round(n / total * 1000) / 10 : 0).toLocaleString('id-ID');
-  leg.innerHTML = items.map(x => `<div class="d-flex justify-content-between align-items-center small py-1" style="border-bottom:1px solid var(--border-color)">
-      <span><span class="gd-sw" style="background:${x.warna};margin-right:6px"></span>${esc(x.label)}</span><span><b>${x.n}</b> siswa · ${pct(x.n)}%</span></div>`).join('') +
-    `<div class="small text-muted mt-2">Total ${total} siswa aktif.</div>`;
+  leg.innerHTML = items.map(x => `<div class="dash-donut-legend-row"><span class="dash-donut-label"><span class="gd-sw" style="background:${x.warna}"></span>${esc(x.label)}</span><b>${dashNumberV51(x.n)}</b><span class="dash-donut-percent">${pct(x.n)}%</span></div>`).join('') +
+    `<div class="dash-donut-total"><span>Total siswa aktif</span><b>${dashNumberV51(total)}</b></div>`;
   if (AppState.chartInstances.pieMurid) { AppState.chartInstances.pieMurid.destroy(); AppState.chartInstances.pieMurid = null; }
-  if (!total || typeof Chart === 'undefined') { ctx.style.display = 'none'; return; }
+  const wrap = ctx.parentElement;
+  if (!total || typeof Chart === 'undefined') {
+    ctx.style.display = 'none';
+    if (wrap) wrap.classList.add('dash-donut-no-canvas');
+    return;
+  }
   ctx.style.display = '';
+  if (wrap) wrap.classList.remove('dash-donut-no-canvas');
   AppState.chartInstances.pieMurid = new Chart(ctx, {
-    type: 'pie',
-    data: { labels: items.map(x => x.label), datasets: [{ data: items.map(x => x.n), backgroundColor: items.map(x => x.warna), borderColor: isDark ? '#131B2E' : '#FFFFFF', borderWidth: 2 }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false },
+    type: 'doughnut',
+    data: { labels: items.map(x => x.label), datasets: [{ data: items.map(x => x.n), backgroundColor: items.map(x => x.warna), borderColor: isDark ? '#1a2a3d' : '#f6faff', borderWidth: 3, borderRadius: 4, hoverOffset: 3 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '75%', animation: dashChartMotionV51(), plugins: { legend: { display: false },
       tooltip: { callbacks: { label: c => ' ' + c.label + ': ' + c.raw + ' siswa (' + pct(c.raw) + '%)' } } } }
   });
 }
 
+function dashChartMotionV51() {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : {duration: 350};
+}
 function renderTrenChart(trend) {
-  const ctx = document.getElementById('chartTren');
-  if (!ctx || typeof Chart === 'undefined') return;
-  if (AppState.chartInstances.tren) AppState.chartInstances.tren.destroy();
+  const ctx = document.getElementById('chartTren'), fallback = document.getElementById('dashTrenFallback');
+  if (!ctx) return;
+  if (AppState.chartInstances.tren) { AppState.chartInstances.tren.destroy(); AppState.chartInstances.tren = null; }
+  trend = trend || {labels:[],guru:[],murid:[]};
+  const labels = Array.isArray(trend.labels) ? trend.labels : [];
+  if (!labels.length || typeof Chart === 'undefined') {
+    if (ctx.parentElement) ctx.parentElement.hidden = true;
+    if (fallback) {
+      fallback.hidden = false;
+      fallback.innerHTML = labels.length ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Hari</th><th>Guru</th><th>Siswa</th></tr></thead><tbody>${labels.map((l,i)=>`<tr><td>${esc(l)}</td><td>${dashPercentV51((trend.guru||[])[i])}</td><td>${dashPercentV51((trend.murid||[])[i])}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small text-muted">Belum ada data tren.</p>';
+    }
+    return;
+  }
+  if (ctx.parentElement) ctx.parentElement.hidden = false;
+  if (fallback) fallback.hidden = true;
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)';
   const textColor = isDark ? '#C3C5D9' : '#434656';
@@ -754,16 +814,18 @@ function renderTrenChart(trend) {
     data: {
       labels: trend.labels,
       datasets: [
-        { label: 'Guru', data: trend.guru, borderColor: '#1E5EFF', backgroundColor: 'rgba(30,94,255,0.08)', tension: 0.35, fill: true },
-        { label: 'Murid', data: trend.murid, borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,0.08)', tension: 0.35, fill: true }
+        { label: 'Guru', data: trend.guru, borderColor: isDark ? '#81a8ff' : '#355dcc', backgroundColor: isDark ? 'rgba(129,168,255,.10)' : 'rgba(53,93,204,.08)', borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 5, tension: .3, fill: true },
+        { label: 'Siswa', data: trend.murid, borderColor: isDark ? '#5ee3bc' : '#15957e', backgroundColor: isDark ? 'rgba(94,227,188,.07)' : 'rgba(21,149,126,.07)', borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 5, tension: .3, fill: true }
       ]
     },
     options: {
-      responsive: true,
-      plugins: { legend: { position: 'top', labels: { color: textColor } } },
+      responsive: true, maintainAspectRatio: false, animation: dashChartMotionV51(),
+      interaction: {mode:'index',intersect:false},
+      plugins: { legend: { position: 'top', align:'start', labels: { color: textColor, usePointStyle:true, boxWidth:8, padding:16 } },
+        tooltip:{callbacks:{label: c => c.dataset.label + ': ' + c.raw + '%'}} },
       scales: {
-        y: { min: 0, max: 100, ticks: { color: textColor, callback: v => v + '%' }, grid: { color: gridColor } },
-        x: { ticks: { color: textColor }, grid: { display: false } }
+        y: { min: 0, max: 100, ticks: { color: textColor, stepSize:25, callback: v => v + '%' }, grid: { color: gridColor }, border:{display:false} },
+        x: { ticks: { color: textColor, maxRotation:0 }, grid: { display: false }, border:{display:false} }
       }
     }
   });
@@ -1202,7 +1264,7 @@ async function kirimScan(kode) {
         <div><div class="small fw-semibold text-uppercase text-secondary">${d.mode === 'pulang' ? 'Absen Pulang' : 'Absen Masuk'}</div>
           <h5 class="mb-1">${esc(d.nama)}</h5><div class="small text-secondary">Kelas ${esc(d.kelas)} · ${esc(d.waktu)} WIB${d.mode === 'pulang' && d.jamMasuk ? ' (masuk ' + esc(d.jamMasuk) + ')' : ''}</div></div>
         ${statusChipHtml(d.status)}
-      </div>`;
+      </div>${d.peringatan ? '<div class="small text-warning mt-2">' + esc(d.peringatan) + '</div>' : ''}`;
     scanRecent.unshift({ nama: d.nama, kelas: d.kelas, status: d.status, jam: d.waktu, ok: true });
     loadProgresGerbang();
     if (ManualState.data.length) loadManualData(true);
@@ -2673,7 +2735,7 @@ function drawManualList() {
       const locked = manualTerkunci(m);
       const ef = manualEfektif(m);
       const statusHtml = m.status
-        ? statusChipHtml(m.status) + ` <span class="text-muted" style="font-size:.7rem;">${locked ? 'scan' : 'manual'}${m.jam ? ' ' + esc(m.jam) : ''}</span>`
+        ? statusChipHtml(m.status) + ` <span class="text-muted" style="font-size:.7rem;">${locked ? 'scan' : m.sumber === 'otomatis_v5' ? 'otomatis' : 'manual'}${m.jam ? ' ' + esc(m.jam) : ''}</span>`
         : '<span class="text-muted small">Belum tercatat</span>';
       const rowCls = locked || ef.status === 'Hadir' || ef.status === 'Terlambat' ? 'row-hadir' : (ef.status ? 'row-manual' : '');
       return `<tr class="${rowCls}">
@@ -2757,7 +2819,7 @@ async function renderLaporan() {
         <div class="col-6 col-md-2" id="lapWrapTahun" style="display:none;"><label class="form-label small mb-1">Tahun</label>
           <select id="lapTahun" class="form-select form-select-sm">${tahun.map(y => `<option>${y}</option>`).join('')}</select></div>
         <div class="col-6 col-md-2" id="lapWrapSemester" style="display:none;"><label class="form-label small mb-1">Semester</label>
-          <select id="lapSemester" class="form-select form-select-sm"><option value="1" ${mNow <= 6 ? 'selected' : ''}>Semester 1 (Jan–Jun)</option><option value="2" ${mNow > 6 ? 'selected' : ''}>Semester 2 (Jul–Des)</option></select></div>
+          <select id="lapSemester" class="form-select form-select-sm"><option value="1" ${mNow > 6 ? 'selected' : ''}>Semester Ganjil (Jul–Des)</option><option value="2" ${mNow <= 6 ? 'selected' : ''}>Semester Genap (Jan–Jun)</option></select></div>
         <div class="col-6 col-md-2" id="lapWrapKelas"><label class="form-label small mb-1"><i class="bi bi-funnel"></i> Filter kelas</label>
           <select id="lapKelas" class="form-select form-select-sm" onchange="lapGantiKelas()"><option value="">Pilih kelas</option>${LapState.kelasList.map(k => `<option value="${esc(k)}">Kelas ${esc(k)}</option>`).join('')}</select></div>
         <div class="col-6 col-md-2" id="lapWrapStatus"><label class="form-label small mb-1">Filter status</label>
@@ -2810,6 +2872,8 @@ function lapUbahPeriode() {
   if (wrapSemester) wrapSemester.style.display = p === 'semester' ? '' : 'none';
   const cb = document.getElementById('lapSertakanHadir');
   if (cb) cb.checked = p === 'harian'; // laporan harian umumnya butuh daftar lengkap
+  LapState.data = null;
+  document.getElementById('lapHasil').innerHTML = emptyState('Klik Tampilkan untuk memuat periode baru.');
 }
 function lapParam() {
   const p = document.getElementById('lapPeriode').value;
@@ -2947,7 +3011,7 @@ const LAP_KOLOM_KELAS = [{ h: 'Kelas', k: 'kelas' }, { h: 'Jml Siswa', k: 'siswa
 
 function lapNamaFile(d, ext) {
   const j = d.meta.jenis === 'murid' ? 'Siswa' : 'Guru';
-  const p = { harian: 'Harian', bulanan: 'Bulanan', tahunan: 'Tahunan' }[d.meta.periode];
+  const p = d.meta.periode === 'semester' ? (String(d.meta.param).endsWith('-1') ? 'Semester_Ganjil' : 'Semester_Genap') : { harian: 'Harian', bulanan: 'Bulanan', tahunan: 'Tahunan' }[d.meta.periode];
   const k = lapKelasAktif();
   return `Laporan_${j}_${p}_${d.meta.param}${k ? '_Kelas_' + String(k).replace(/[^\w\-]+/g, '_') : ''}.${ext}`;
 }
@@ -3082,6 +3146,7 @@ function drawLaporan() {
 }
 
 function unduhLaporanExcel() {
+  if (LapState.data && (LapState.data.meta.periode !== document.getElementById('lapPeriode').value || String(LapState.data.meta.param) !== lapParam())) return showToast('Laporan', 'Klik Tampilkan setelah mengubah periode.', 'warning');
   const d = LapState.data;
   if (!d) return showToast('Laporan', 'Tampilkan laporan terlebih dahulu.', 'warning');
   if (!excelReady()) return;
@@ -3135,6 +3200,7 @@ function unduhLaporanExcel() {
 }
 
 async function unduhLaporanPdf() {
+  if (LapState.data && (LapState.data.meta.periode !== document.getElementById('lapPeriode').value || String(LapState.data.meta.param) !== lapParam())) return showToast('Laporan', 'Klik Tampilkan setelah mengubah periode.', 'warning');
   const d = LapState.data;
   if (!d) return showToast('Laporan', 'Tampilkan laporan terlebih dahulu.', 'warning');
   try { await pastikanPustakaPdf(); }
@@ -3227,11 +3293,12 @@ async function unduhLaporanPdf() {
 // ============================================================
 defineCrud('JenisPelanggaran', {
   title: 'Jenis Pelanggaran & Poin', icon: 'bi-list-check',
-  columns: [{ key: 'nama_pelanggaran', label: 'Pelanggaran' }, { key: 'kategori', label: 'Kategori' }, { key: 'poin', label: 'Poin' }, { key: 'status_aktif', label: 'Status' }],
+  columns: [{ key: 'nama_pelanggaran', label: 'Pelanggaran' }, { key: 'kategori', label: 'Kategori' }, { key: 'poin', label: 'Poin' }, { key: 'status_aktif', label: 'Status' }, { key: 'pemicu_otomatis', label: 'Pemicu otomatis' }],
   formFields: [
     { key: 'nama_pelanggaran', label: 'Nama Pelanggaran', required: true },
     { key: 'kategori', label: 'Kategori', type: 'select', options: ['Ringan', 'Sedang', 'Berat'] },
     { key: 'poin', label: 'Poin', required: true },
+    { key: 'pemicu_otomatis', label: 'Pemicu otomatis (kosong = cocokkan nama)', type: 'select', pilih: true, options: ['Manual', 'Terlambat masuk sekolah', 'Alpa', 'Piket zonasi', 'Piket kelas'] },
     { key: 'status_aktif', label: 'Status', type: 'select', options: ['Aktif', 'Nonaktif'] }
   ]
 });
@@ -3268,6 +3335,7 @@ function renderPelanggaran() {
           <div id="pelTop"></div>
         </div>
       </div>
+      <div class="col-12" id="pelAutoInfo"></div>
       ${bolehKelolaJenisPel() ? '<div class="col-12"><div id="crudPanel-JenisPelanggaran"></div></div>' : ''}
     </div>`;
   loadPelanggaranData();
@@ -3283,6 +3351,7 @@ async function loadPelanggaranData(pertahankanForm) {
     return;
   }
   PelState.data = res.data;
+  const ai = document.getElementById('pelAutoInfo'); if (ai) ai.innerHTML = autoInfoHtmlV5(res.data.otomatis);
   const kelas = [...new Set(res.data.murid.map(m => m.kelas).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
   PelState.kelasList = kelas;
   const fk = document.getElementById('pelFilterKelas');
@@ -3492,13 +3561,15 @@ function renderLaporanPelanggaran() {
       <div class="row g-2 align-items-end">
         <div class="col-6 col-md-2"><label class="form-label small mb-1">Periode</label>
           <select id="lpPeriode" class="form-select form-select-sm" onchange="lpUbahPeriode()">
-            <option value="harian">Harian</option><option value="bulanan" selected>Bulanan</option><option value="tahunan">Tahunan</option></select></div>
+            <option value="harian">Harian</option><option value="bulanan" selected>Bulanan</option><option value="semester">Semester</option><option value="tahunan">Tahunan</option></select></div>
         <div class="col-6 col-md-2" id="lpWrapTanggal"><label class="form-label small mb-1">Tanggal</label>
           <input type="date" id="lpTanggal" class="form-control form-control-sm" value="${hari}"></div>
         <div class="col-6 col-md-2" id="lpWrapBulan"><label class="form-label small mb-1">Bulan</label>
           <select id="lpBulan" class="form-select form-select-sm">${BULAN_ID.map((b, i) => `<option value="${i + 1}" ${i + 1 === mNow ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
         <div class="col-6 col-md-2" id="lpWrapTahun"><label class="form-label small mb-1">Tahun</label>
           <select id="lpTahun" class="form-select form-select-sm">${tahun.map(y => `<option>${y}</option>`).join('')}</select></div>
+        <div class="col-6 col-md-2" id="lpWrapSemester" style="display:none"><label class="form-label small mb-1">Semester</label>
+          <select id="lpSemester" class="form-select form-select-sm"><option value="1" ${mNow > 6 ? 'selected' : ''}>Ganjil (Juli–Desember)</option><option value="2" ${mNow <= 6 ? 'selected' : ''}>Genap (Januari–Juni)</option></select></div>
         <div class="col-6 col-md-2"><label class="form-label small mb-1"><i class="bi bi-funnel"></i> Filter kelas</label>
           <select id="lpKelas" class="form-select form-select-sm" onchange="drawLaporanPel()"><option value="">Semua kelas</option></select></div>
         <div class="col-6 col-md-2"><label class="form-label small mb-1">Kategori</label>
@@ -3518,22 +3589,30 @@ function lpUbahPeriode() {
   document.getElementById('lpWrapTanggal').style.display = p === 'harian' ? '' : 'none';
   document.getElementById('lpWrapBulan').style.display = p === 'bulanan' ? '' : 'none';
   document.getElementById('lpWrapTahun').style.display = p === 'harian' ? 'none' : '';
+  const ws = document.getElementById('lpWrapSemester'); if (ws) ws.style.display = p === 'semester' ? '' : 'none';
+  LpState.data = null;
+  document.getElementById('lpHasil').innerHTML = emptyState('Klik Tampilkan untuk memuat periode baru.');
 }
 function lpParam() {
   const p = document.getElementById('lpPeriode').value;
   if (p === 'harian') return document.getElementById('lpTanggal').value;
   const th = document.getElementById('lpTahun').value;
-  return p === 'bulanan' ? th + '-' + String(document.getElementById('lpBulan').value).padStart(2, '0') : th;
+  if (p === 'bulanan') return th + '-' + String(document.getElementById('lpBulan').value).padStart(2, '0');
+  if (p === 'semester') return th + '-' + document.getElementById('lpSemester').value;
+  return th;
 }
 async function tampilkanLaporanPel() {
   const periode = document.getElementById('lpPeriode').value, param = lpParam();
   if (!param) return showToast('Laporan', 'Tanggal belum dipilih.', 'warning');
   const btn = document.getElementById('lpBtnTampil');
   btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Memuat...';
+  const nav = navToken;
   const res = await callServer('getLaporanPelanggaran', [AppState.token, periode, param], 90000);
+  if (nav !== navToken) return;
   const b2 = document.getElementById('lpBtnTampil');
   if (b2) { b2.disabled = false; b2.innerHTML = '<i class="bi bi-search"></i> Tampilkan'; }
   if (!res.success) return showToast('Gagal', res.message, 'danger');
+  if (periode !== document.getElementById('lpPeriode').value || param !== lpParam()) return;
   LpState.data = res.data;
   const sel = document.getElementById('lpKelas');
   const cur = sel.value;
@@ -3624,10 +3703,11 @@ function drawLaporanPel() {
 }
 function lpNamaFile(h, ext) {
   const m = LpState.data.meta;
-  const p = { harian: 'Harian', bulanan: 'Bulanan', tahunan: 'Tahunan' }[m.periode];
+  const p = m.periode === 'semester' ? (String(m.param).endsWith('-1') ? 'Semester_Ganjil' : 'Semester_Genap') : { harian: 'Harian', bulanan: 'Bulanan', tahunan: 'Tahunan' }[m.periode];
   return `Laporan_Pelanggaran_${p}_${m.param}${h.kelas ? '_Kelas_' + String(h.kelas).replace(/[^\w\-]+/g, '_') : ''}${h.kat ? '_' + h.kat : ''}.${ext}`;
 }
 function unduhLaporanPelExcel() {
+  if (LpState.data && (LpState.data.meta.periode !== document.getElementById('lpPeriode').value || String(LpState.data.meta.param) !== lpParam())) return showToast('Laporan', 'Klik Tampilkan setelah mengubah periode.', 'warning');
   if (!LpState.data) return showToast('Laporan', 'Tampilkan laporan terlebih dahulu.', 'warning');
   if (!excelReady()) return;
   const h = lpHitung(), m = LpState.data.meta;
@@ -3684,6 +3764,7 @@ async function unduhPdfPelanggaranSiswa(idMurid) {
 }
 
 async function unduhLaporanPelPdf() {
+  if (LpState.data && (LpState.data.meta.periode !== document.getElementById('lpPeriode').value || String(LpState.data.meta.param) !== lpParam())) return showToast('Laporan', 'Klik Tampilkan setelah mengubah periode.', 'warning');
   if (!LpState.data) return showToast('Laporan', 'Tampilkan laporan terlebih dahulu.', 'warning');
   try { await pastikanPustakaPdf(); }
   catch (e) { return showToast('PDF', 'Pustaka PDF gagal dimuat. Periksa koneksi internet lalu coba lagi.', 'danger'); }
@@ -3984,9 +4065,10 @@ function chipPredikat(p) {
 async function muatKartuSupervisi() {
   const mount = document.getElementById('supMount');
   if (!mount || !(AppState.peran || []).some(p => p === 'ADM' || p === 'KS')) return;
+  const nav = navToken;
   const res = await callServer('getRingkasanSupervisi', [AppState.token]);
   const m2 = document.getElementById('supMount');
-  if (!m2 || !res.success) return;
+  if (nav !== navToken || !m2 || !res.success) return;
   const r = res.data;
   m2.innerHTML = `<div class="card-panel mb-3"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
     <div><h6 class="mb-1"><i class="bi bi-clipboard-check text-primary"></i> Supervisi Kepala Sekolah</h6>
@@ -4064,13 +4146,8 @@ function openSupForm() {
   const d = SupState.data;
   if (!d) return;
   const opsi = (arr, kosong) => `<option value="">${kosong}</option>` + arr.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
-  let grup = '';
-  const indikator = d.indikator.map(k => {
-    const kepala = k.kelompok !== grup ? `<tr><td colspan="2" class="fw-bold" style="background:var(--bg-canvas)">${esc(k.kelompok)}</td></tr>` : '';
-    grup = k.kelompok;
-    const radio = [1, 2, 3, 4].map(n => `<div class="form-check form-check-inline me-2"><input class="form-check-input" type="radio" name="sk_${k.kode}" id="sk_${k.kode}_${n}" value="${n}" onchange="hitungNilaiSup()"><label class="form-check-label" for="sk_${k.kode}_${n}">${n}</label></div>`).join('');
-    return kepala + `<tr><td style="min-width:220px"><span class="text-muted small">${k.kode}</span> ${esc(k.teks)}</td><td class="text-nowrap">${radio}</td></tr>`;
-  }).join('');
+  SupState.formIndikator = d.indikator.slice();
+  const indikator = barisIndikatorSupV5(SupState.formIndikator, {});
   document.getElementById('supFormBody').innerHTML = `
     <div class="row g-2 mb-3">
       <div class="col-md-4"><label class="form-label">Tanggal</label><input type="date" class="form-control" id="supTanggal" max="${hariIniWIB()}" value="${hariIniWIB()}"></div>
@@ -4078,8 +4155,16 @@ function openSupForm() {
       <div class="col-md-6"><label class="form-label">Kelas</label><select class="form-control" id="supKelas">${opsi(d.kelas, '— Pilih kelas —')}</select></div>
       <div class="col-md-6"><label class="form-label">Mata pelajaran</label><select class="form-control" id="supMapel">${opsi(d.mapel, '— Pilih mapel —')}</select></div>
     </div>
-    <div class="small text-muted mb-1">Skala: 1 = Kurang · 2 = Cukup · 3 = Baik · 4 = Sangat Baik</div>
-    <div class="table-wrap mb-3"><table class="data-table"><tbody>${indikator}</tbody></table></div>
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+      <span class="small text-muted">Skala: 1 = Kurang · 2 = Cukup · 3 = Baik · 4 = Sangat Baik</span>
+      <div class="d-flex gap-2 flex-wrap"><button class="btn btn-ghost btn-sm" type="button" onclick="pulihkanIndikatorSupV5()">Pulihkan semua indikator</button><button class="btn btn-outline-primary btn-sm" type="button" onclick="document.getElementById('supTambahPanel').classList.toggle('d-none')"><i class="bi bi-plus-lg"></i> Tambah indikator</button></div>
+    </div>
+    <div id="supTambahPanel" class="border rounded p-2 mb-3 d-none">
+      <div class="row g-2"><div class="col-md-4"><label class="form-label small">Kelompok</label><input id="supTambahKelompok" class="form-control form-control-sm" placeholder="Misalnya Pelaksanaan" maxlength="60" value="Tambahan"></div>
+      <div class="col-md-8"><label class="form-label small">Indikator penilaian</label><input id="supTambahTeks" class="form-control form-control-sm" placeholder="Tulis aspek yang dinilai" maxlength="250"></div></div>
+      <div class="d-flex align-items-center gap-2 mt-2"><button type="button" id="supTambahBtn" class="btn btn-primary btn-sm" onclick="tambahIndikatorSupV5()">Simpan indikator</button><span class="small text-muted">Tersedia juga untuk supervisi berikutnya.</span></div>
+    </div>
+    <div class="table-wrap mb-3"><table class="data-table"><tbody id="supIndikatorBody">${indikator}</tbody></table></div>
     <div class="mb-2"><label class="form-label">Temuan / hal baik yang diamati</label><textarea class="form-control" id="supTemuan" rows="2" maxlength="800"></textarea></div>
     <div class="mb-2"><label class="form-label">Rekomendasi pembinaan</label><textarea class="form-control" id="supRekom" rows="2" maxlength="800"></textarea></div>
     <div class="mb-2"><label class="form-label">Rencana tindak lanjut</label><textarea class="form-control" id="supTindak" rows="2" maxlength="400"></textarea></div>`;
@@ -4088,14 +4173,14 @@ function openSupForm() {
 }
 function ambilSkorSup() {
   const skor = {}; let isi = 0;
-  (SupState.data.indikator || []).forEach(k => {
+  (SupState.formIndikator || []).forEach(k => {
     const c = document.querySelector(`input[name="sk_${k.kode}"]:checked`);
     if (c) { skor[k.kode] = Number(c.value); isi++; }
   });
   return { skor, isi };
 }
 function hitungNilaiSup() {
-  const n = SupState.data.indikator.length;
+  const n = SupState.formIndikator.length;
   const { skor, isi } = ambilSkorSup();
   const jumlah = Object.keys(skor).reduce((a, k) => a + skor[k], 0);
   const nilai = isi === n ? Math.round(jumlah / (n * 4) * 1000) / 10 : null;
@@ -4103,12 +4188,12 @@ function hitungNilaiSup() {
   if (el) el.textContent = nilai === null ? `Terisi ${isi}/${n} indikator` : `Nilai ${nilai} — ${nilai >= 90 ? 'Sangat Baik' : nilai >= 75 ? 'Baik' : nilai >= 60 ? 'Cukup' : 'Perlu Pembinaan'}`;
 }
 async function submitSupervisi() {
-  const n = SupState.data.indikator.length;
+  const n = SupState.formIndikator.length;
   const { skor, isi } = ambilSkorSup();
   const obj = {
     tanggal: document.getElementById('supTanggal').value, id_guru: document.getElementById('supGuru').value,
     nama_kelas: document.getElementById('supKelas').value, nama_mapel: document.getElementById('supMapel').value,
-    skor, temuan: document.getElementById('supTemuan').value.trim(), rekomendasi: document.getElementById('supRekom').value.trim(),
+    skor, kode_indikator: SupState.formIndikator.map(k => k.kode), temuan: document.getElementById('supTemuan').value.trim(), rekomendasi: document.getElementById('supRekom').value.trim(),
     tindak_lanjut: document.getElementById('supTindak').value.trim()
   };
   if (!obj.id_guru) return showToast('Peringatan', 'Pilih guru yang disupervisi.', 'warning');
@@ -4126,7 +4211,7 @@ async function submitSupervisi() {
 function lihatSupervisi(i) {
   const x = SupState.tampil[i];
   if (!x) return;
-  const baris = SupState.data.indikator.map(k => `<tr><td><span class="text-muted small">${k.kode}</span> ${esc(k.teks)}</td><td class="text-center fw-semibold">${esc(x.skor[k.kode] || '-')}</td></tr>`).join('');
+  const baris = (x.indikator || SupState.data.indikator).map(k => `<tr><td><span class="text-muted small">${k.kode}</span> ${esc(k.teks)}</td><td class="text-center fw-semibold">${esc(x.skor[k.kode] || '-')}</td></tr>`).join('');
   const blok = (judul, isi) => isi ? `<div class="mb-2"><div class="small text-muted">${judul}</div><div style="white-space:pre-wrap">${esc(isi)}</div></div>` : '';
   document.getElementById('supDetailBody').innerHTML = `
     <div class="mb-3"><div class="fw-bold fs-5">${esc(x.nama_guru)}</div>
@@ -4223,7 +4308,7 @@ async function unduhPdfSupervisi(i) {
   });
   y = doc.lastAutoTable.finalY + 5;
   const body = []; let grup = '';
-  SupState.data.indikator.forEach(k => {
+  (x.indikator || SupState.data.indikator).forEach(k => {
     if (k.kelompok !== grup) { grup = k.kelompok; body.push([{ content: pdfTeks(grup), colSpan: 3, styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }]); }
     const v = x.skor[k.kode];
     body.push([k.kode, pdfTeks(k.teks), v ? v + ' - ' + supSkalaLabel(v) : '-']);
@@ -4488,4 +4573,251 @@ async function kirimJalankan(ids, q, isi) {
   if (b2) b2.disabled = false;
   const total = terkirim + sudah;
   showToast('Selesai', `${terkirim} email baru terkirim` + (sudah ? `, ${sudah} sudah terkirim sebelumnya` : '') + (bermasalah ? `, ${bermasalah} bermasalah (lihat kolom Status)` : '') + '.', total === ids.length ? 'success' : 'warning');
+}
+
+// ============================================================
+// SIMGURU V5 — kartu saldo, indikator supervisi, dan piket siswa
+// ============================================================
+function topSaldoHtmlV5(top) {
+  if (!top) return '';
+  return `<section class="card-panel mb-3 dash-leaderboard">
+    <div class="panel-header"><div><h6 class="mb-1"><i class="bi bi-trophy" aria-hidden="true"></i> Peringkat saldo poin siswa</h6><p class="small text-muted mb-0">10 saldo positif tertinggi per tingkat. Saldo = prestasi − pelanggaran, minimum 0.</p></div></div>
+    <div class="dash-rank-grid">${[7,8,9].map(n => `<article class="dash-rank-panel">
+      <div class="dash-rank-title"><h6>Tingkat ${n}</h6><span>${(top[n]||[]).length} siswa</span></div>
+      <div class="table-wrap"><table class="data-table dash-rank-table"><thead><tr><th scope="col">#</th><th scope="col">Siswa / Kelas</th><th scope="col" class="text-end">Saldo</th></tr></thead>
+      <tbody>${(top[n] || []).length ? top[n].map((r,i) => `<tr><td><span class="dash-rank-num ${i===0?'dash-rank-first':''}">${i+1}</span></td><td><span class="dash-rank-name">${esc(r.nama)}</span><span class="dash-rank-class">${esc(r.kelas)}</span></td><td class="text-end dash-rank-points">${dashNumberV51(r.saldo)}</td></tr>`).join('') : '<tr><td colspan="3" class="text-muted">Belum ada saldo positif.</td></tr>'}</tbody></table></div></article>`).join('')}</div>
+  </section>`;
+}
+
+function autoInfoHtmlV5(list) {
+  const rows = list || [];
+  if (!rows.length) return '';
+  const kurang = rows.filter(x => !x.nama);
+  return `<div class="card-panel"><div class="panel-header"><h6 class="mb-0"><i class="bi bi-link-45deg"></i> Pemetaan Pelanggaran Otomatis</h6></div>
+    ${kurang.length ? '<div class="alert alert-warning py-2 small">Pemicu yang belum dipetakan tidak menambah poin. Kelola jenis pelanggaran yang aktif dan pilih pemicunya; jika jenis belum ada, tambahkan dengan nilai poin kebijakan sekolah.</div>' : ''}
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>Kejadian</th><th>Jenis pelanggaran aktif</th><th>Poin</th></tr></thead><tbody>${rows.map(x => `<tr><td>${esc(x.pemicu)}</td><td>${x.nama ? esc(x.nama) : '<span class="text-warning fw-semibold">Belum dipetakan / tidak unik</span>'}</td><td>${x.nama ? esc(x.poin) : '—'}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+function kelompokIndikatorV5(list) {
+  const groups = new Map();
+  list.forEach(k => { if (!groups.has(k.kelompok)) groups.set(k.kelompok, []); groups.get(k.kelompok).push(k); });
+  return Array.from(groups.values()).flat();
+}
+function lewatiIndikatorSupV5(kode) {
+  if (!/^X[a-f0-9]{12}$/.test(kode)) return;
+  const {skor} = ambilSkorSup();
+  SupState.formIndikator = SupState.formIndikator.filter(k=>k.kode!==kode);
+  document.getElementById('supIndikatorBody').innerHTML = barisIndikatorSupV5(SupState.formIndikator, skor);
+  hitungNilaiSup();
+}
+function pulihkanIndikatorSupV5(){
+  const {skor} = ambilSkorSup(); SupState.formIndikator=SupState.data.indikator.slice();
+  document.getElementById('supIndikatorBody').innerHTML=barisIndikatorSupV5(SupState.formIndikator,skor);hitungNilaiSup();
+}
+function barisIndikatorSupV5(list, skor) {
+  let grup = '';
+  return list.map(k => {
+    const kepala = k.kelompok !== grup ? `<tr><td colspan="2" class="fw-bold" style="background:var(--bg-canvas)">${esc(k.kelompok)}</td></tr>` : '';
+    grup = k.kelompok;
+    const radio = [1,2,3,4].map(n => `<div class="form-check form-check-inline me-2"><input class="form-check-input" type="radio" name="sk_${esc(k.kode)}" id="sk_${esc(k.kode)}_${n}" value="${n}" ${Number(skor[k.kode]) === n ? 'checked' : ''} onchange="hitungNilaiSup()"><label class="form-check-label" for="sk_${esc(k.kode)}_${n}">${n}</label></div>`).join('');
+    return kepala + `<tr><td style="min-width:220px"><span class="text-muted small">${esc(k.kode)}</span> ${esc(k.teks)}${/^X[a-f0-9]{12}$/.test(k.kode) ? ` <button type="button" class="btn btn-link btn-sm p-0" onclick="lewatiIndikatorSupV5('${k.kode}')">Lewati</button>` : ''}</td><td class="text-nowrap">${radio}</td></tr>`;
+  }).join('');
+}
+async function tambahIndikatorSupV5() {
+  const teks = document.getElementById('supTambahTeks').value.trim(), kelompok = document.getElementById('supTambahKelompok').value.trim();
+  if (!teks || !kelompok) return showToast('Indikator', 'Isi kelompok dan indikator penilaian.', 'warning');
+  const btn = document.getElementById('supTambahBtn'), simpan = document.getElementById('supSimpanBtn');
+  const nav = navToken;
+  btn.disabled = true; simpan.disabled = true;
+  const res = await callServer('tambahIndikatorSupervisi', [AppState.token, { teks, kelompok }]);
+  if (nav !== navToken || !document.getElementById('supIndikatorBody')) return;
+  btn.disabled = false; simpan.disabled = false;
+  if (!res.success) return showToast('Gagal', res.message, 'danger');
+  const {skor} = ambilSkorSup();
+  SupState.data.indikator = kelompokIndikatorV5(SupState.data.indikator.concat(res.data));
+  SupState.formIndikator = kelompokIndikatorV5(SupState.formIndikator.concat(res.data));
+  document.getElementById('supIndikatorBody').innerHTML = barisIndikatorSupV5(SupState.formIndikator, skor);
+  document.getElementById('supTambahTeks').value = '';
+  document.getElementById('supTambahPanel').classList.add('d-none');
+  hitungNilaiSup();
+  showToast('Berhasil', res.message, 'success');
+}
+
+const PiketV5 = { data:null, edit:null, request:0, saving:false };
+const PiketStatusV5 = ['Dijadwalkan','Melaksanakan','Tidak melaksanakan','Izin/Sakit','Dibatalkan'];
+function renderPiketSiswaV5() {
+  PiketV5.data = null; PiketV5.edit = null; PiketV5.saving = false;
+  document.getElementById('app-container').innerHTML = `
+    <div class="card-panel mb-3">
+      <div class="panel-header d-flex flex-wrap align-items-center justify-content-between gap-2"><h6 class="mb-0"><i class="bi bi-calendar-check"></i> Absen Piket Siswa</h6><button class="btn btn-ghost btn-sm" onclick="navigateTo('laporanPiketSiswa')"><i class="bi bi-file-earmark-bar-graph"></i> Laporan</button></div>
+      <div class="row g-2 align-items-end"><div class="col-6 col-md-3"><label for="piketTglV5" class="form-label small">Tanggal tugas</label><input id="piketTglV5" type="date" class="form-control" value="${todayStamp()}" onchange="muatPiketV5()"></div>
+        <div class="col-6 col-md-3"><label for="piketJenisV5" class="form-label small">Jenis piket</label><select id="piketJenisV5" class="form-select" onchange="muatPiketV5()"><option>Zonasi</option><option>Kelas</option></select></div>
+        <div class="col-auto"><button class="btn btn-ghost" onclick="muatPiketV5()"><i class="bi bi-arrow-clockwise"></i> Muat ulang</button></div>
+        ${punyaPeran(['ADM','KS','WKS','BK']) ? '<div class="col-auto"><button id="piketSyncV5" class="btn btn-ghost" onclick="sinkronPiketUIV5()"><i class="bi bi-arrow-repeat"></i> Sinkron poin tanggal ini</button></div>' : ''}</div>
+    </div>
+    <div id="piketKontenV5">${spinnerHtml()}</div>`;
+  muatPiketV5();
+}
+async function muatPiketV5() {
+  if (PiketV5.saving) return;
+  const t = document.getElementById('piketTglV5'), j = document.getElementById('piketJenisV5'), mount = document.getElementById('piketKontenV5');
+  if (!t || !j || !mount) return;
+  PiketV5.data = null; PiketV5.edit = null;
+  const nav = navToken, request = ++PiketV5.request, tanggal = t.value, jenis = j.value;
+  mount.innerHTML = spinnerHtml();
+  if (!tanggal) { mount.innerHTML = emptyState('Pilih tanggal piket.'); return; }
+  const res = await callServer('getPiketSiswa', [AppState.token, tanggal, jenis], 60000);
+  if (nav !== navToken || request !== PiketV5.request) return;
+  if (!res.success) { mount.innerHTML = emptyState(res.message); return; }
+  PiketV5.data = res.data; PiketV5.tanggal = tanggal; PiketV5.jenis = jenis;
+  gambarPiketV5();
+}
+function gambarPiketV5() {
+  const d = PiketV5.data, mount = document.getElementById('piketKontenV5');
+  if (!d || !mount) return;
+  const pemicu = (d.otomatis || []).find(x => x.pemicu === (PiketV5.jenis === 'Zonasi' ? 'Piket zonasi' : 'Piket kelas'));
+  const kelas = Array.from(new Set(d.murid.map(m => m.kelas).filter(Boolean))).sort((a,b) => a.localeCompare(b,'id',{numeric:true}));
+  mount.innerHTML = `<div class="card-panel mb-3">
+    <div class="panel-header"><h6 class="mb-0" id="piketFormTitleV5">Tambah siswa ke jadwal piket</h6></div>
+    ${!pemicu || !pemicu.nama ? '<div class="alert alert-warning py-2 small">Jenis pelanggaran piket ini belum dipetakan. Pencatatan tetap dapat dilakukan; poin akan masuk setelah admin menentukan jenis dan menyinkronkan ulang.</div>' : `<div class="alert alert-info py-2 small">Status Tidak melaksanakan otomatis mencatat <b>${esc(pemicu.nama)}</b> (${esc(pemicu.poin)} poin sesuai master).</div>`}
+    <div class="row g-2">
+      <div class="col-md-3"><label class="form-label small" for="piketKelasV5">Filter kelas</label><select id="piketKelasV5" class="form-select" onchange="isiSiswaPiketV5()"><option value="">Semua kelas</option>${kelas.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('')}</select></div>
+      <div class="col-md-5"><label class="form-label small" for="piketSiswaV5">Nama siswa</label><select id="piketSiswaV5" class="form-select"></select></div>
+      <div class="col-md-4"><label class="form-label small" for="piketLokasiV5">${PiketV5.jenis === 'Zonasi' ? 'Lokasi zonasi' : 'Lokasi / ruang kelas'}</label><input id="piketLokasiV5" class="form-control" maxlength="120" placeholder="${PiketV5.jenis === 'Zonasi' ? 'Contoh: Taman depan' : 'Kosong = kelas siswa'}"></div>
+      <div class="col-md-4"><label class="form-label small" for="piketStatusV5">Status</label><select id="piketStatusV5" class="form-select" disabled>${PiketStatusV5.map(st=>`<option>${esc(st)}</option>`).join('')}</select></div>
+      <div class="col-md-8"><label class="form-label small" for="piketKetV5">Keterangan (opsional)</label><input id="piketKetV5" class="form-control" maxlength="300" placeholder="Keterangan pelaksanaan"></div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary" id="piketSimpanV5" onclick="simpanPiketUIV5()"><i class="bi bi-plus-lg"></i> Tambahkan jadwal</button><button class="btn btn-ghost d-none" id="piketBatalV5" onclick="batalEditPiketV5()">Batal edit</button></div>
+  </div>
+  <div class="card-panel">
+    <div class="panel-header"><div><h6 class="mb-1">Daftar tugas piket ${esc(PiketV5.jenis)} — ${esc(fmtTgl(PiketV5.tanggal))}</h6><div class="small text-muted">Klik Catat / Ubah untuk mengisi pelaksanaan. Dijadwalkan berarti belum diperiksa dan belum dikenai poin.</div></div></div>
+    <div class="table-wrap"><table class="data-table" style="min-width:640px"><thead><tr><th>No</th><th>Siswa</th><th>Kelas</th><th>Lokasi</th><th>Status</th><th>Keterangan</th><th>Aksi</th></tr></thead>
+      <tbody>${d.rows.length ? d.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.nama_murid)}</td><td>${esc(r.kelas)}</td><td>${esc(r.lokasi)}</td><td>${chipPiketV5(r.status)}</td><td>${esc(r.keterangan || '—')}</td><td><button class="btn btn-ghost btn-sm" onclick="editPiketV5(${i})"><i class="bi bi-pencil-square"></i> Catat / Ubah</button></td></tr>`).join('') : '<tr><td colspan="7">Belum ada siswa dijadwalkan.</td></tr>'}</tbody></table></div>
+  </div>`;
+  isiSiswaPiketV5();
+}
+function chipPiketV5(status) {
+  const c = status === 'Melaksanakan' ? 'hadir' : status === 'Tidak melaksanakan' ? 'alpa' : status === 'Izin/Sakit' ? 'izin' : 'terlambat';
+  return `<span class="chip-status chip-${c}">${esc(status)}</span>`;
+}
+function isiSiswaPiketV5() {
+  if (!PiketV5.data || PiketV5.edit) return;
+  const kelas = document.getElementById('piketKelasV5').value, sel = document.getElementById('piketSiswaV5');
+  const terdaftar = new Set(PiketV5.data.rows.map(r=>String(r.id_murid)));
+  sel.innerHTML = '<option value="">— Pilih siswa —</option>' + PiketV5.data.murid.filter(m=>(!kelas || m.kelas === kelas) && !terdaftar.has(m.id_murid)).map(m=>`<option value="${esc(m.id_murid)}">${esc(m.nama)} · ${esc(m.kelas)}</option>`).join('');
+}
+function editPiketV5(i) {
+  if (!PiketV5.data || PiketV5.saving) return;
+  const r = PiketV5.data.rows[i];
+  if (!r) return;
+  PiketV5.edit = r;
+  document.getElementById('piketFormTitleV5').textContent = 'Catat / ubah pelaksanaan piket';
+  const sel = document.getElementById('piketSiswaV5');
+  sel.innerHTML = `<option value="${esc(r.id_murid)}">${esc(r.nama_murid)} · ${esc(r.kelas)}</option>`;
+  sel.disabled = true;
+  document.getElementById('piketKelasV5').disabled = true;
+  document.getElementById('piketLokasiV5').value = r.lokasi || '';
+  const status = document.getElementById('piketStatusV5');
+  status.disabled = false;
+  Array.from(status.options).forEach(o => { o.disabled = PiketV5.tanggal > todayStamp() && !['Dijadwalkan','Dibatalkan'].includes(o.value); });
+  status.value = r.status;
+  document.getElementById('piketKetV5').value = r.keterangan || '';
+  document.getElementById('piketSimpanV5').innerHTML = '<i class="bi bi-check-lg"></i> Simpan pelaksanaan';
+  document.getElementById('piketBatalV5').classList.remove('d-none');
+  document.getElementById('piketFormTitleV5').scrollIntoView({behavior:'smooth',block:'center'});
+}
+function batalEditPiketV5() { if (!PiketV5.saving) { PiketV5.edit = null; gambarPiketV5(); } }
+async function simpanPiketUIV5() {
+  if (!PiketV5.data || PiketV5.saving) return;
+  const obj = { tanggal:PiketV5.tanggal, jenis:PiketV5.jenis, id_murid:document.getElementById('piketSiswaV5').value,
+    lokasi:document.getElementById('piketLokasiV5').value.trim(), status:document.getElementById('piketStatusV5').value,
+    keterangan:document.getElementById('piketKetV5').value.trim() };
+  if (!obj.id_murid || (!obj.lokasi && obj.jenis === 'Zonasi')) return showToast('Piket','Pilih siswa dan isi lokasi zonasi.','warning');
+  const nav = navToken, btn = document.getElementById('piketSimpanV5'), label = btn.innerHTML;
+  const t = document.getElementById('piketTglV5'), j = document.getElementById('piketJenisV5');
+  PiketV5.saving = true; btn.disabled = true; t.disabled = true; j.disabled = true; btn.textContent = 'Menyimpan...';
+  const res = await callServer('simpanPiketSiswa', [AppState.token,obj], 60000);
+  if (nav !== navToken) return;
+  PiketV5.saving = false; btn.disabled = false; t.disabled = false; j.disabled = false; btn.innerHTML = label;
+  showToast(res.success ? 'Piket tersimpan' : 'Gagal',res.message,res.success ? 'success' : 'danger');
+  if (res.success) muatPiketV5();
+}
+async function sinkronPiketUIV5() {
+  if (PiketV5.saving) return;
+  const t = document.getElementById('piketTglV5').value, btn=document.getElementById('piketSyncV5');
+  if (!t || t > todayStamp()) return showToast('Sinkron','Pilih tanggal hari ini atau sebelumnya.','warning');
+  if (!window.confirm('Sinkronkan ulang poin absensi dan piket yang sudah dicatat pada ' + t + '?')) return;
+  const nav = navToken; btn.disabled = true;
+  const res = await callServer('sinkronOtomatisV5',[AppState.token,t],90000);
+  if (nav !== navToken) return;
+  btn.disabled=false; showToast(res.success?'Sinkron selesai':'Gagal',res.message,res.success?'success':'danger');
+  if (res.success) muatPiketV5();
+}
+
+const LaporanPiketV5 = {data:null,request:0};
+const KolPiketV5 = [
+  ['Tanggal','tanggal',13],['Jenis','jenis',12],['Nama siswa','nama_murid',28],['NIS','NIS',13],['Kelas','kelas',10],
+  ['Lokasi','lokasi',25],['Status','status',22],['Keterangan','keterangan',35],['Petugas','nama_petugas',22]
+];
+function renderLaporanPiketV5() {
+  LaporanPiketV5.data=null;
+  const hari=todayStamp();
+  document.getElementById('app-container').innerHTML=`<div class="card-panel mb-3">
+    <div class="panel-header"><h6 class="mb-0"><i class="bi bi-file-earmark-bar-graph"></i> Laporan Piket Zonasi &amp; Kelas</h6></div>
+    <div class="row g-2 align-items-end"><div class="col-6 col-md-3"><label for="lpikDari" class="form-label small">Dari tanggal</label><input id="lpikDari" type="date" class="form-control" value="${hari.slice(0,7)}-01" onchange="resetLaporanPiketV5(true)"></div>
+      <div class="col-6 col-md-3"><label for="lpikSampai" class="form-label small">Sampai tanggal</label><input id="lpikSampai" type="date" class="form-control" value="${hari}" onchange="resetLaporanPiketV5(true)"></div>
+      <div class="col-6 col-md-3"><label for="lpikJenis" class="form-label small">Jenis</label><select id="lpikJenis" class="form-select" onchange="resetLaporanPiketV5(false)"><option value="">Semua jenis</option><option>Zonasi</option><option>Kelas</option></select></div>
+      <div class="col-6 col-md-3"><label for="lpikKelas" class="form-label small">Kelas</label><select id="lpikKelas" class="form-select" onchange="resetLaporanPiketV5(false)"><option value="">Semua kelas</option></select></div></div>
+    <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary btn-sm" id="lpikTampil" onclick="muatLaporanPiketV5()"><i class="bi bi-search"></i> Tampilkan</button>
+      <button id="lpikExcel" class="btn btn-ghost btn-sm" disabled onclick="excelPiketV5()"><i class="bi bi-file-earmark-excel text-success"></i> Unduh Excel</button>
+      <button id="lpikPdf" class="btn btn-ghost btn-sm" disabled onclick="pdfPiketV5()"><i class="bi bi-file-earmark-pdf text-danger"></i> Unduh PDF</button></div></div>
+    <div id="lpikHasil">${emptyState('Pilih periode lalu klik Tampilkan.')}</div>`;
+  muatLaporanPiketV5();
+}
+function resetLaporanPiketV5(resetKelas) {
+  LaporanPiketV5.data=null; LaporanPiketV5.request++;
+  if(resetKelas) document.getElementById('lpikKelas').innerHTML='<option value="">Semua kelas</option>';
+  document.getElementById('lpikExcel').disabled=true; document.getElementById('lpikPdf').disabled=true;
+  document.getElementById('lpikTampil').disabled=false;
+  document.getElementById('lpikHasil').innerHTML=emptyState('Klik Tampilkan untuk periode/filter baru.');
+}
+async function muatLaporanPiketV5() {
+  const dari=document.getElementById('lpikDari').value,sampai=document.getElementById('lpikSampai').value,jenis=document.getElementById('lpikJenis').value,kelas=document.getElementById('lpikKelas').value;
+  if(!dari||!sampai||dari>sampai) return showToast('Laporan','Rentang tanggal tidak valid.','warning');
+  const nav=navToken, request=++LaporanPiketV5.request, btn=document.getElementById('lpikTampil'), mount=document.getElementById('lpikHasil');
+  LaporanPiketV5.data=null; btn.disabled=true; document.getElementById('lpikExcel').disabled=true; document.getElementById('lpikPdf').disabled=true; mount.innerHTML=spinnerHtml();
+  const res=await callServer('getLaporanPiketSiswa',[AppState.token,dari,sampai,jenis,kelas],90000);
+  if(nav!==navToken||request!==LaporanPiketV5.request)return;
+  btn.disabled=false;
+  if(!res.success){mount.innerHTML=emptyState(res.message);return;}
+  LaporanPiketV5.data=res.data;
+  const sel=document.getElementById('lpikKelas');
+  sel.innerHTML='<option value="">Semua kelas</option>'+res.data.kelasList.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('');sel.value=kelas;
+  document.getElementById('lpikExcel').disabled=false;document.getElementById('lpikPdf').disabled=false;
+  const d=res.data;
+  mount.innerHTML=`<div class="card-panel"><div class="panel-header"><div><h6 class="mb-1">Rekap Piket Siswa</h6><div class="small text-muted">${esc(subPiketV5(d.meta))}</div></div></div>
+    <div class="row g-2 mb-3">${PiketStatusV5.map(st=>`<div class="col-6 col-md"><div class="border rounded p-2"><span class="small text-muted">${esc(st)}</span><div class="fw-bold fs-5">${d.total[st]||0}</div></div></div>`).join('')}</div>
+    <div class="table-wrap"><table class="data-table" style="min-width:900px"><thead><tr><th>No</th>${KolPiketV5.map(k=>`<th>${esc(k[0])}</th>`).join('')}</tr></thead>
+    <tbody>${d.rows.length ? d.rows.map((r,i)=>`<tr><td>${i+1}</td>${KolPiketV5.map(k=>`<td>${k[1]==='status'?chipPiketV5(r.status):esc(valPiketV5(r,k[1]))}</td>`).join('')}</tr>`).join(''):'<tr><td colspan="10">Tidak ada catatan piket pada periode ini.</td></tr>'}</tbody></table></div></div>`;
+}
+function subPiketV5(m){return fmtTgl(m.dari)+' – '+fmtTgl(m.sampai)+' | '+(m.jenis||'Semua jenis')+' | '+(m.kelas?'Kelas '+m.kelas:'Semua kelas');}
+function valPiketV5(r,k){return k==='tanggal'?fmtTgl(r[k]):String(r[k]===null||r[k]===undefined?'':r[k]);}
+function namaFilePiketV5(m,ext){return 'Laporan_Piket_'+m.dari+'_'+m.sampai+(m.jenis?'_'+m.jenis:'')+(m.kelas?'_'+String(m.kelas).replace(/[^\w-]+/g,'_'):'')+'.'+ext;}
+function excelPiketV5(){
+  const d=LaporanPiketV5.data;if(!d)return;if(!excelReady())return;
+  const m=d.meta, kop=[[m.sekolah],[m.alamat],['LAPORAN PIKET SISWA'],[subPiketV5(m)],['Dicetak oleh: '+m.dicetakOleh+' | '+m.dicetakPada+' WIB'],[]];
+  const wb=XLSX.utils.book_new(), ring=XLSX.utils.aoa_to_sheet(kop.concat([['Status','Jumlah']],PiketStatusV5.map(st=>[st,d.total[st]||0])));
+  const detail=XLSX.utils.aoa_to_sheet(kop.concat([['No'].concat(KolPiketV5.map(k=>k[0]))],d.rows.map((r,i)=>[i+1].concat(KolPiketV5.map(k=>valPiketV5(r,k[1]))))));
+  ring['!cols']=[{wch:32},{wch:15}];detail['!cols']=[{wch:5}].concat(KolPiketV5.map(k=>({wch:k[2]})));
+  detail['!merges']=kop.slice(0,5).map((_,i)=>({s:{r:i,c:0},e:{r:i,c:KolPiketV5.length}}));
+  XLSX.utils.book_append_sheet(wb,ring,'Ringkasan');XLSX.utils.book_append_sheet(wb,detail,'Detail');XLSX.writeFile(wb,namaFilePiketV5(m,'xlsx'));
+}
+async function pdfPiketV5(){
+  const d=LaporanPiketV5.data;if(!d)return;
+  try{await pastikanPustakaPdf();}catch(e){return showToast('PDF','Pustaka PDF gagal dimuat. Periksa koneksi internet.','danger');}
+  const m=d.meta,doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();
+  let y=supKopPdf(doc,m,'LAPORAN PIKET SISWA',subPiketV5(m));
+  doc.autoTable({startY:y,head:[PiketStatusV5],body:[PiketStatusV5.map(st=>d.total[st]||0)],margin:{left:14,right:14},headStyles:{fillColor:[30,94,255]},styles:{fontSize:9}});
+  y=doc.lastAutoTable.finalY+5;
+  doc.autoTable({startY:y,head:[['No'].concat(KolPiketV5.map(k=>k[0]))],body:d.rows.length?d.rows.map((r,i)=>[i+1].concat(KolPiketV5.map(k=>pdfTeks(valPiketV5(r,k[1]))))):[[{content:'Tidak ada catatan pada periode ini.',colSpan:10}]],margin:{left:14,right:14,bottom:14},styles:{fontSize:8,cellPadding:1.4,overflow:'linebreak'},headStyles:{fillColor:[30,94,255]}});
+  supFooterPdf(doc,m);doc.save(namaFilePiketV5(m,'pdf'));
 }

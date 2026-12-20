@@ -1,0 +1,296 @@
+/* SIMGURU V5.1 — Dashboard glass
+   Only applied while a dashboard route is active. The operational pages retain
+   the established styles. The clear solid fallback precedes translucent glass. */
+
+.glassy-dashboard {
+  --glass-canvas: #eaf0f7;
+  --glass-surface-solid: #f8fbff;
+  --glass-surface: rgba(255,255,255,.80);
+  --glass-line: #d7e1ec;
+  --glass-highlight: rgba(255,255,255,.94);
+  --glass-inset: rgba(235,242,249,.68);
+  --glass-text: #15263b;
+  --glass-muted: #53657a;
+  --glass-blue: #355dcc;
+  --glass-green: #147c69;
+  --glass-danger: #b33a44;
+  --glass-shadow: 0 1px 2px rgba(29,48,75,.04), 0 12px 28px rgba(36,62,94,.065), inset 0 1px 0 var(--glass-highlight);
+  --glass-divider: rgba(132,157,184,.26);
+}
+[data-theme="dark"] .glassy-dashboard {
+  --glass-canvas: #101b2b;
+  --glass-surface-solid: #1a2a3d;
+  --glass-surface: rgba(28,43,61,.80);
+  --glass-line: #34475d;
+  --glass-highlight: rgba(196,221,248,.075);
+  --glass-inset: rgba(11,24,39,.40);
+  --glass-text: #f0f5fb;
+  --glass-muted: #a8bacd;
+  --glass-blue: #a1baff;
+  --glass-green: #75e0c0;
+  --glass-danger: #fca5a5;
+  --glass-shadow: 0 1px 2px rgba(0,0,0,.11), 0 12px 30px rgba(0,0,0,.18), inset 0 1px 0 var(--glass-highlight);
+  --glass-divider: rgba(153,179,206,.18);
+}
+.glassy-dashboard .main-content {
+  color: var(--glass-text);
+  background:
+    radial-gradient(ellipse at 3% 3%, rgba(104,155,214,.23), transparent 39%),
+    radial-gradient(ellipse at 95% 8%, rgba(97,180,168,.16), transparent 35%),
+    linear-gradient(155deg, var(--glass-canvas), var(--glass-canvas));
+}
+[data-theme="dark"] .glassy-dashboard .main-content {
+  background: radial-gradient(ellipse at 9% 0%, rgba(62,94,151,.27), transparent 36%),
+              radial-gradient(ellipse at 94% 9%, rgba(34,127,113,.16), transparent 37%), var(--glass-canvas);
+}
+.glassy-dashboard .content-scroll { max-width: 1540px; padding-top: 1.35rem; }
+.glassy-dashboard #app-container { min-width: 0; }
+.glassy-dashboard h1, .glassy-dashboard h2, .glassy-dashboard h3,
+.glassy-dashboard h4, .glassy-dashboard h5, .glassy-dashboard h6 { color: var(--glass-text); }
+.glassy-dashboard #app-container .text-muted, .glassy-dashboard #app-container .text-secondary { color: var(--glass-muted) !important; }
+.glassy-dashboard #app-container .text-primary { color: var(--glass-blue) !important; }
+.glassy-dashboard #app-container .text-success { color: var(--glass-green) !important; }
+.glassy-dashboard #app-container .text-danger { color: var(--glass-danger) !important; }
+
+/* Shell: a dark navigation rail and a translucent, readable sticky header. */
+.glassy-dashboard .sidebar {
+  background: linear-gradient(165deg,#142a41 0%,#12243a 44%,#0d1b2d 100%);
+  border-right: 1px solid rgba(147,183,222,.14);
+}
+[data-theme="dark"] .glassy-dashboard .sidebar { background: linear-gradient(165deg,#132338,#0b1728); }
+.glassy-dashboard .sidebar-header { padding: 1.45rem 1.15rem 1.15rem; border-bottom: 1px solid rgba(179,203,229,.10); gap:.7rem; }
+.glassy-dashboard .sidebar-header > div:last-child { min-width:0; }
+.glassy-dashboard .sidebar-header h6 { font-size:.94rem; line-height:1.35; color:#f2f6fa; overflow-wrap:anywhere; }
+.glassy-dashboard .sidebar-header .app-version { color:#a0b4c9; }
+.glassy-dashboard .app-logo:not(.has-img) { background:#2d5190; border: 1px solid #567bb4; box-shadow: inset 0 1px 0 rgba(255,255,255,.22); border-radius:11px; }
+.glassy-dashboard .sidebar-nav { padding:.75rem .8rem; scrollbar-width:thin; scrollbar-color:#39526d transparent; }
+.glassy-dashboard .sidebar-nav .nav-section-label { color:#93a7bf; font-size:.66rem; letter-spacing:.075em; padding:.9rem .8rem .4rem; }
+.glassy-dashboard .sidebar-nav .nav-item-link { color:#b8c9da; margin-bottom:3px; font-size:.84rem; border:1px solid transparent; border-radius:9px; padding:.65rem .75rem; position:relative; }
+.glassy-dashboard .sidebar-nav .nav-item-link:hover { color:#fff; background:rgba(255,255,255,.065); }
+.glassy-dashboard .sidebar-nav .nav-item-link.active { color:#fff; background:linear-gradient(90deg, rgba(90,139,218,.28),rgba(63,108,183,.15)); border-color:rgba(129,166,229,.25); box-shadow:inset 3px 0 0 #96bafa; font-weight:600; }
+.glassy-dashboard .sidebar-nav .nav-item-link.active i { color:#b8d5ff; }
+.glassy-dashboard .sidebar-footer { border-top-color:rgba(179,203,229,.12); }
+.glassy-dashboard .theme-switch { color:#b8c9da; }
+.glassy-dashboard .topbar, .glassy-dashboard .bottom-nav {
+  background:var(--glass-surface-solid);
+  background:var(--glass-surface);
+  border-color:var(--glass-line);
+  -webkit-backdrop-filter:blur(16px) saturate(125%);
+  backdrop-filter:blur(16px) saturate(125%);
+}
+.glassy-dashboard .topbar { min-height:66px; }
+.glassy-dashboard .topbar-title h5 { font-weight:700; font-size:1.06rem; }
+.glassy-dashboard .clock-chip { background:var(--glass-inset); border-color:var(--glass-divider); border-radius:10px; color:var(--glass-muted); font-size:.76rem; }
+.glassy-dashboard .user-avatar { background:#dfebff; color:#2b4d8a; border:1px solid #c8daf6; border-radius:10px; }
+[data-theme="dark"] .glassy-dashboard .user-avatar { background:#30496e; color:#dceaff; border-color:#4a6187; }
+.glassy-dashboard .user-role { color:var(--glass-muted); }
+.glassy-dashboard .icon-btn { color:var(--glass-muted); }
+.glassy-dashboard .icon-btn:hover { background:var(--glass-inset); }
+.glassy-dashboard .bottom-nav .bn-item { color:var(--glass-muted); }
+.glassy-dashboard .bottom-nav .bn-item.active { color:var(--glass-blue); }
+.glassy-dashboard .bottom-nav .bn-item.active::before { content:''; width:24px; height:3px; background:var(--glass-blue); border-radius:0 0 3px 3px; position:absolute; top:0; left:calc(50% - 12px); }
+
+/* Header: prominent without consuming half of the viewport. */
+.glassy-dashboard .dash-hero {
+  position:relative; isolation:isolate; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:1.1rem 2rem; padding:1.45rem 1.6rem; margin-bottom:1.15rem;
+  color:#ecf3ff; border:1px solid rgba(114,156,211,.44); border-radius:18px;
+  background:radial-gradient(ellipse at 94% -25%, rgba(88,147,220,.37), transparent 58%),
+             linear-gradient(112deg,#1b3352 0%,#233f61 65%,#244e6b 100%);
+  box-shadow:0 12px 28px rgba(25,48,80,.15),inset 0 1px 0 rgba(232,245,255,.12);
+}
+[data-theme="dark"] .glassy-dashboard .dash-hero { background:radial-gradient(ellipse at 96% -25%,rgba(62,125,198,.32),transparent 58%), linear-gradient(112deg,#1a3657,#213d59 68%,#205066); border-color:#46607f; box-shadow:0 10px 34px rgba(0,0,0,.24),inset 0 1px 0 rgba(232,245,255,.08); }
+.glassy-dashboard .dash-hero-copy { min-width:0; flex:1 1 275px; }
+.glassy-dashboard .dash-hero-date { font-size:.81rem; color:#d1deef; font-weight:500; display:flex; align-items:center; gap:.5rem; margin-bottom:.45rem; }
+.glassy-dashboard .dash-hero h2 { color:#f8fbff; font-family:var(--font-display); font-size:clamp(1.35rem,2.15vw,1.83rem); letter-spacing:-.035em; font-weight:800; line-height:1.25; margin:0; overflow-wrap:anywhere; }
+.glassy-dashboard .dash-hero p { max-width:56ch; color:#dce7f5; font-size:.84rem; line-height:1.55; margin:.45rem 0 0; overflow-wrap:anywhere; }
+.glassy-dashboard .dash-hero-actions { display:flex; align-items:flex-end; flex-direction:column; gap:.6rem; }
+.glassy-dashboard .dash-refresh-time { color:#c9d9eb; font-size:.75rem; font-variant-numeric:tabular-nums; }
+.glassy-dashboard .dash-hero-buttons { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:.55rem; }
+.glassy-dashboard .dash-hero .btn { padding:.61rem .85rem; font-size:.8rem; font-weight:600; border-radius:9px; min-height:39px; border-width:1px; }
+.glassy-dashboard .dash-refresh { color:#f1f6fd; background:rgba(239,247,255,.10); border-color:rgba(199,220,244,.36); box-shadow:inset 0 1px 0 rgba(255,255,255,.09); }
+.glassy-dashboard .dash-refresh:hover { background:rgba(239,247,255,.19); border-color:#b0c8e3; color:#fff; }
+.glassy-dashboard .dash-primary-action { background:#e6efff; color:#203b61; border-color:#f2f6ff; }
+.glassy-dashboard .dash-primary-action:hover { background:#fff; color:#1b3253; border-color:#fff; }
+.glassy-dashboard .dash-hero button i { margin-right:.25rem; }
+
+/* Glass is used for the surfaces, not for text or data marks. */
+.glassy-dashboard #app-container .card-panel, .glassy-dashboard #app-container .kpi-card {
+  background:var(--glass-surface-solid);
+  background:var(--glass-surface);
+  border:1px solid var(--glass-line);
+  border-radius:16px;
+  box-shadow:var(--glass-shadow);
+  min-width:0;
+}
+@supports (backdrop-filter: blur(10px)) or (-webkit-backdrop-filter: blur(10px)) {
+  .glassy-dashboard #app-container .card-panel, .glassy-dashboard #app-container .kpi-card {
+    -webkit-backdrop-filter:blur(12px);
+    backdrop-filter:blur(12px);
+  }
+}
+.glassy-dashboard #app-container .card-panel { padding:1.2rem 1.25rem; }
+.glassy-dashboard #app-container .card-panel .panel-header { margin-bottom:1rem; padding-bottom:.8rem; border-color:var(--glass-divider); align-items:flex-start; }
+.glassy-dashboard #app-container .panel-header h6,.glassy-dashboard .dash-panel-heading h6 { font-size:.96rem; font-weight:750; letter-spacing:-.01em; line-height:1.38; margin:0; }
+.glassy-dashboard #app-container .panel-header h6 > i { margin-right:.38rem; color:var(--glass-blue); }
+.glassy-dashboard #app-container .panel-header h6 > .bi-trophy { color:#986419; }
+[data-theme="dark"] .glassy-dashboard #app-container .panel-header h6 > .bi-trophy { color:#f4cd83; }
+.glassy-dashboard .dash-kpi-grid {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:stretch;
+  gap:1rem; margin-bottom:1.1rem;
+}
+.glassy-dashboard #app-container .dash-kpi { padding:1.05rem 1rem; position:relative; display:flex; flex-direction:column; --kpi-ink:var(--glass-blue); --kpi-tint:#dfeaff; --kpi-meter:#517bcf; }
+.glassy-dashboard #app-container .dash-kpi-murid { --kpi-ink:#137966; --kpi-tint:#d9f2e9; --kpi-meter:#1b9d82; }
+.glassy-dashboard #app-container .dash-kpi-jurnal { --kpi-ink:#795724; --kpi-tint:#f5ead4; --kpi-meter:#c8913d; }
+.glassy-dashboard #app-container .dash-kpi-total { --kpi-ink:#48617d; --kpi-tint:#e4ebf2; }
+.glassy-dashboard #app-container .dash-kpi-violation { --kpi-ink:#ab3744; --kpi-tint:#fae3e7; }
+.glassy-dashboard #app-container .dash-kpi-saldo { --kpi-ink:#3761a2; --kpi-tint:#dfe9fa; }
+[data-theme="dark"] .glassy-dashboard #app-container .dash-kpi { --kpi-ink:#adcbff; --kpi-tint:#29446a; --kpi-meter:#88aeff; }
+[data-theme="dark"] .glassy-dashboard #app-container .dash-kpi-murid { --kpi-ink:#83e0c4; --kpi-tint:#244d47; --kpi-meter:#53c2ab; }
+[data-theme="dark"] .glassy-dashboard #app-container .dash-kpi-jurnal { --kpi-ink:#f4d394; --kpi-tint:#4c402f; --kpi-meter:#d9a759; }
+[data-theme="dark"] .glassy-dashboard #app-container .dash-kpi-total { --kpi-ink:#c1d2e6; --kpi-tint:#35465c; }
+[data-theme="dark"] .glassy-dashboard #app-container .dash-kpi-violation { --kpi-ink:#ffb8bf; --kpi-tint:#593844; }
+[data-theme="dark"] .glassy-dashboard #app-container .dash-kpi-saldo { --kpi-ink:#b2c8ff; --kpi-tint:#30476c; }
+.glassy-dashboard #app-container .dash-kpi:hover { box-shadow:var(--glass-shadow); }
+.glassy-dashboard .dash-kpi-head { display:flex; align-items:center; gap:.6rem; min-height:38px; }
+.glassy-dashboard .dash-kpi-icon { display:inline-grid; place-items:center; width:38px; height:38px; flex:0 0 38px; border-radius:10px; background:var(--kpi-tint); color:var(--kpi-ink); font-size:1.05rem; }
+.glassy-dashboard #app-container .dash-kpi .kpi-label { font-family:var(--font-body); font-size:.82rem; color:var(--glass-muted); text-transform:none; font-weight:650; letter-spacing:0; line-height:1.3; }
+.glassy-dashboard #app-container .dash-kpi .kpi-value { color:var(--glass-text); font-size:clamp(1.9rem,2.7vw,2.45rem); font-weight:800; letter-spacing:-.045em; line-height:1.18; margin:.65rem 0 .2rem; overflow-wrap:anywhere; }
+.glassy-dashboard #app-container .dash-kpi-violation .kpi-value { color:var(--glass-danger); }
+.glassy-dashboard #app-container .dash-kpi-murid .kpi-value, .glassy-dashboard #app-container .dash-kpi-saldo .kpi-value { color:var(--glass-green); }
+.glassy-dashboard .dash-kpi-context { color:var(--glass-muted); font-size:.78rem; line-height:1.45; }
+.glassy-dashboard .dash-meter { width:100%; height:6px; margin:.9rem 0 .6rem; border-radius:5px; background:var(--glass-divider); overflow:hidden; }
+.glassy-dashboard .dash-meter > span { display:block; height:100%; width:var(--dash-progress); background:var(--kpi-meter); border-radius:5px; transition:width .35s ease; }
+.glassy-dashboard .dash-stat-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem .7rem; padding-top:.7rem; margin-top:.25rem; border-top:1px solid var(--glass-divider); }
+.glassy-dashboard .dash-stat { display:flex; align-items:center; gap:.32rem; min-width:0; font-size:.72rem; line-height:1.35; color:var(--glass-muted); }
+.glassy-dashboard .dash-stat > span:nth-child(2) { flex:1; min-width:0; overflow-wrap:anywhere; }
+.glassy-dashboard .dash-status-dot { width:6px; height:6px; flex:0 0 6px; border-radius:50%; }
+.glassy-dashboard .dash-stat b { font-weight:650; color:var(--glass-text); font-size:.76rem; }
+.glassy-dashboard .dash-population { margin:.9rem 0 0; display:grid; gap:.55rem; }
+.glassy-dashboard .dash-population > div { display:flex; justify-content:space-between; align-items:center; gap:.35rem; border-top:1px solid var(--glass-divider); padding-top:.55rem; }
+.glassy-dashboard .dash-population dt { font-size:.78rem; color:var(--glass-muted); font-weight:500; }
+.glassy-dashboard .dash-population dd { margin:0; font-size:.9rem; font-weight:700; }
+
+/* Real data charts have fixed responsive canvases, with legend outside the donut. */
+.glassy-dashboard .dash-charts-grid { display:grid; grid-template-columns:minmax(0,1.16fr) minmax(0,1fr); gap:1rem; margin-bottom:1.1rem; }
+.glassy-dashboard .dash-chart-card { display:flex; flex-direction:column; min-width:0; }
+.glassy-dashboard .dash-trend-canvas { height:250px; min-width:0; position:relative; }
+.glassy-dashboard .dash-donut-layout { display:grid; grid-template-columns:minmax(126px,.95fr) minmax(0,1fr); gap:.85rem; align-items:center; flex:1; }
+.glassy-dashboard .dash-donut-canvas { position:relative; height:198px; min-width:0; }
+.glassy-dashboard .dash-donut-center { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; gap:.16rem; text-align:center; padding:18%; }
+.glassy-dashboard .dash-donut-center strong { font-size:clamp(1.2rem,2vw,1.65rem); font-family:var(--font-display); font-weight:800; line-height:1.1; letter-spacing:-.035em; color:var(--glass-text); }
+.glassy-dashboard .dash-donut-center span { font-size:.63rem; line-height:1.3; color:var(--glass-muted); max-width:96px; }
+.glassy-dashboard .dash-donut-no-canvas { min-height:180px; height:auto; border-radius:12px; background:var(--glass-inset); }
+.glassy-dashboard .dash-donut-legend { min-width:0; display:grid; gap:.1rem; }
+.glassy-dashboard .dash-donut-legend-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:.5rem; padding:.42rem 0; color:var(--glass-muted); font-size:.75rem; border-bottom:1px solid var(--glass-divider); }
+.glassy-dashboard .dash-donut-label { display:flex; align-items:center; gap:.42rem; min-width:0; line-height:1.3; overflow-wrap:anywhere; }
+.glassy-dashboard .dash-donut-label .gd-sw { width:8px; height:8px; flex:0 0 8px; border-radius:3px; }
+.glassy-dashboard .dash-donut-legend-row b { color:var(--glass-text); font-weight:650; }
+.glassy-dashboard .dash-donut-percent { min-width:39px; text-align:right; font-size:.7rem; }
+.glassy-dashboard .dash-donut-total { display:flex; justify-content:space-between; align-items:center; color:var(--glass-text); margin-top:.45rem; font-size:.75rem; gap:.35rem; }
+.glassy-dashboard .dash-chart-fallback .data-table { min-width:0; }
+.glassy-dashboard .dash-guru-chart .gd-chart-wrap { height:230px; }
+.glassy-dashboard .gd-key { background:var(--glass-inset); border-color:var(--glass-divider); color:var(--glass-muted); font-size:.75rem; border-radius:8px; padding:.4rem .6rem; }
+.glassy-dashboard .gd-key.active { color:var(--glass-blue); border-color:var(--glass-blue); box-shadow:inset 0 0 0 1px var(--glass-blue); }
+.glassy-dashboard .gd-hint { color:var(--glass-muted); background:var(--glass-inset); border-color:var(--glass-divider); border-radius:10px; }
+
+/* Compact, explicit leaderboard. No horizontal scrolling for simple three-column ranking. */
+.glassy-dashboard .dash-rank-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
+.glassy-dashboard .dash-rank-panel { background:var(--glass-inset); border:1px solid var(--glass-divider); border-radius:12px; padding:.8rem; min-width:0; }
+.glassy-dashboard .dash-rank-title { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin-bottom:.65rem; }
+.glassy-dashboard .dash-rank-title h6 { margin:0; font-size:.93rem; font-weight:750; }
+.glassy-dashboard .dash-rank-title span { font-size:.74rem; color:var(--glass-muted); }
+.glassy-dashboard .dash-rank-panel .table-wrap { border:none; border-radius:0; overflow:visible; }
+.glassy-dashboard #app-container .dash-rank-table { width:100%; min-width:0; table-layout:fixed; }
+.glassy-dashboard #app-container .dash-rank-table th:first-child { width:37px; }
+.glassy-dashboard #app-container .dash-rank-table th:last-child { width:62px; }
+.glassy-dashboard #app-container .dash-rank-table th { background:transparent; text-transform:none; color:var(--glass-muted); font-weight:600; letter-spacing:0; padding:.35rem .35rem .45rem; font-size:.72rem; }
+.glassy-dashboard #app-container .dash-rank-table td { border-top:1px solid var(--glass-divider); padding:.5rem .35rem; font-size:.77rem; overflow-wrap:anywhere; }
+.glassy-dashboard .dash-rank-num { display:inline-grid; min-width:26px; height:26px; place-items:center; font-size:.75rem; font-weight:700; color:var(--glass-muted); border-radius:7px; }
+.glassy-dashboard .dash-rank-first { background:var(--glass-surface-solid); border:1px solid var(--glass-line); color:var(--glass-blue); }
+.glassy-dashboard .dash-rank-name { display:block; color:var(--glass-text); font-weight:600; line-height:1.35; }
+.glassy-dashboard .dash-rank-class { display:block; color:var(--glass-muted); font-size:.69rem; margin-top:.13rem; }
+.glassy-dashboard .dash-rank-points { color:var(--glass-green); font-weight:750; }
+.glassy-dashboard .dash-summary .dash-insight-list { display:grid; gap:.65rem; margin:0; padding:0; list-style:none; }
+.glassy-dashboard .dash-summary .dash-insight-list > li { border-left:2px solid var(--glass-divider); padding:.2rem 0 .2rem .75rem; color:var(--glass-muted); font-size:.84rem; line-height:1.5; }
+.glassy-dashboard .dash-coaching { display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; }
+.glassy-dashboard .dash-coaching-main { display:flex; gap:.8rem; align-items:center; }
+.glassy-dashboard .dash-coaching-icon { width:44px; height:44px; display:grid; place-items:center; border-radius:11px; background:var(--glass-inset); color:var(--glass-blue); font-size:1.25rem; flex:0 0 44px; }
+.glassy-dashboard .dash-coaching-main h6 { margin:0 0 .25rem; font-size:.97rem; font-weight:700; }
+.glassy-dashboard .dash-coaching-main p { color:var(--glass-muted); margin:0; font-size:.78rem; }
+.glassy-dashboard .dash-coaching > strong { font-size:1.9rem; line-height:1.15; color:var(--glass-text); font-family:var(--font-display); }
+.glassy-dashboard .dash-coaching-attention > strong { color:var(--glass-danger); }
+
+/* Existing functional panels and micro-controls match the new surface treatment. */
+.glassy-dashboard #app-container .piket-item { background:var(--glass-inset); border-color:var(--glass-divider); border-radius:11px; }
+.glassy-dashboard #app-container .piket-avatar { background:var(--glass-surface-solid); color:var(--glass-blue); border:1px solid var(--glass-divider); border-radius:11px; }
+.glassy-dashboard #app-container .table-wrap { border-color:var(--glass-divider); }
+.glassy-dashboard #app-container table.data-table th { background:var(--glass-inset); color:var(--glass-muted); }
+.glassy-dashboard #app-container table.data-table td { border-color:var(--glass-divider); }
+.glassy-dashboard #app-container table.data-table tbody tr:hover { background:var(--glass-inset); }
+.glassy-dashboard #app-container .dash-rank-table th { background:transparent; }
+.glassy-dashboard #app-container .jd-stats .chip-status { white-space:normal; }
+.glassy-dashboard #app-container .btn-ghost { border-color:var(--glass-line); color:var(--glass-text); background:var(--glass-inset); }
+.glassy-dashboard .dash-hero .btn:focus-visible, .glassy-dashboard #app-container button:focus-visible,
+.glassy-dashboard .sidebar .nav-item-link:focus-visible, .glassy-dashboard .topbar button:focus-visible { outline:3px solid var(--glass-blue); outline-offset:2px; }
+.glassy-dashboard .dash-hero .btn:focus-visible { outline-color:#c7dbff; }
+.glassy-dashboard [hidden] { display:none !important; }
+
+@media (max-width: 1260px) {
+  .glassy-dashboard .dash-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .glassy-dashboard .dash-rank-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .glassy-dashboard .dash-rank-grid > :last-child:nth-child(odd) { grid-column:1/-1; }
+}
+@media (max-width: 1180px) and (min-width:992px) {
+  .glassy-dashboard .dash-charts-grid { grid-template-columns:minmax(0,1fr); }
+  .glassy-dashboard .dash-donut-layout { grid-template-columns:minmax(180px,1fr) minmax(0,1.1fr); }
+}
+@media (max-width: 991.98px) {
+  .glassy-dashboard .content-scroll { padding-top:1rem; }
+  .glassy-dashboard .dash-hero { padding:1.2rem 1.25rem; }
+  .glassy-dashboard .dash-hero-actions { align-items:flex-start; }
+  .glassy-dashboard .dash-hero-buttons { justify-content:flex-start; }
+  .glassy-dashboard .dash-charts-grid { grid-template-columns:minmax(0,1fr); }
+  .glassy-dashboard .dash-donut-layout { grid-template-columns:minmax(160px,.85fr) minmax(0,1fr); }
+}
+@media (max-width:575.98px) {
+  .glassy-dashboard .topbar { min-height:58px; }
+  .glassy-dashboard .topbar-title h5 { font-size:.95rem; line-height:1.2; }
+  .glassy-dashboard .content-scroll { padding-left:.8rem; padding-right:.8rem; }
+  .glassy-dashboard .dash-hero { padding:1.12rem; border-radius:15px; gap:.8rem; }
+  .glassy-dashboard .dash-hero-actions { flex:1 1 100%; }
+  .glassy-dashboard .dash-hero-copy { flex-basis:100%; }
+  .glassy-dashboard .dash-hero-buttons { width:100%; }
+  .glassy-dashboard .dash-hero .btn { font-size:.76rem; padding:.55rem .7rem; }
+  .glassy-dashboard .dash-kpi-grid { gap:.7rem; }
+  .glassy-dashboard #app-container .dash-kpi { padding:.8rem; border-radius:13px; }
+  .glassy-dashboard .dash-kpi-head { gap:.4rem; align-items:flex-start; }
+  .glassy-dashboard .dash-kpi-icon { width:30px; height:30px; flex-basis:30px; font-size:.9rem; border-radius:8px; }
+  .glassy-dashboard #app-container .dash-kpi .kpi-label { font-size:.75rem; align-self:center; }
+  .glassy-dashboard #app-container .dash-kpi .kpi-value { font-size:1.85rem; margin:.5rem 0 .2rem; }
+  .glassy-dashboard .dash-kpi-context { font-size:.73rem; }
+  .glassy-dashboard .dash-stat-grid { grid-template-columns:minmax(0,1fr); gap:.3rem; }
+  .glassy-dashboard #app-container .card-panel { padding:.95rem; border-radius:13px; }
+  .glassy-dashboard .dash-charts-grid { gap:.8rem; }
+  .glassy-dashboard .dash-trend-canvas { height:224px; }
+  .glassy-dashboard .dash-donut-layout { grid-template-columns:minmax(0,1fr); gap:.5rem; }
+  .glassy-dashboard .dash-donut-canvas { height:190px; width:100%; }
+  .glassy-dashboard .dash-donut-center strong { font-size:1.6rem; }
+  .glassy-dashboard .dash-guru-chart .gd-chart-wrap { height:220px; }
+  .glassy-dashboard .dash-rank-grid { grid-template-columns:minmax(0,1fr); gap:.75rem; }
+  .glassy-dashboard .dash-rank-grid > :last-child:nth-child(odd) { grid-column:auto; }
+}
+@media (max-width:359.98px) {
+  .glassy-dashboard .dash-kpi-grid { grid-template-columns:minmax(0,1fr); }
+  .glassy-dashboard .dash-stat-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .glassy-dashboard *, .glassy-dashboard *::before, .glassy-dashboard *::after { animation:none !important; transition:none !important; }
+}
+@media print {
+  .glassy-dashboard .main-content { background:#fff !important; }
+  .glassy-dashboard #app-container .card-panel, .glassy-dashboard #app-container .kpi-card, .glassy-dashboard .dash-hero { color:#111 !important; background:#fff !important; box-shadow:none !important; -webkit-backdrop-filter:none !important; backdrop-filter:none !important; border:1px solid #ddd !important; }
+  .glassy-dashboard .dash-hero h2, .glassy-dashboard .dash-hero p, .glassy-dashboard .dash-hero-date, .glassy-dashboard .dash-refresh-time { color:#111 !important; }
+  .glassy-dashboard .dash-hero-buttons { display:none !important; }
+  .glassy-dashboard .dash-rank-panel { break-inside:avoid; }
+}
