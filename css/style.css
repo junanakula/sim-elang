@@ -386,3 +386,8 @@ table.manual-table tr.row-hadir td { background:var(--status-hadir-bg); }
   background: var(--bg-canvas);
 }
 .login-logo { box-shadow: none; }
+
+/* Absen Piket V5.3 — ceklis mengikuti tampilan absen manual. */
+table.piket-checklist tr.row-tidak-piket td { background: var(--status-alpa-bg); }
+.piket-checklist .chk-status { min-width: 1.25rem; min-height: 1.25rem; }
+.piket-checklist .chk-status:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }

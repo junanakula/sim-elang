@@ -1,4 +1,4 @@
-/* ELANG / SIMGURU PWA v5.2
+/* ELANG / SIMGURU PWA v5.3
  * Cache strictly limited to public static files. No API, credentials,
  * session pages, student data, attendance submissions or third-party requests.
  */
@@ -6,19 +6,19 @@
 
 const scope = new URL(self.registration.scope);
 const cachePrefix = 'simguru-pwa-' + encodeURIComponent(scope.pathname) + '-';
-const cacheName = cachePrefix + 'v5.2.0';
+const cacheName = cachePrefix + 'v5.3.0';
 const absolute = path => new URL(path, scope).href;
 const offlineURL = absolute('offline.html');
 const staticURLs = new Set([
   'offline.html',
-  'manifest.webmanifest',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
-  'icons/apple-touch-icon.png',
-  'css/style.css',
+  'manifest.webmanifest?v=5.3',
+  'icons/icon-192.png?v=5.3',
+  'icons/icon-512.png?v=5.3',
+  'icons/apple-touch-icon.png?v=5.3',
+  'css/style.css?v=5.3',
   'css/dashboard-glass.css?v=5.1',
   'css/pwa.css?v=5.2',
-  'js/app.js?v=5.1',
+  'js/app.js?v=5.3',
   'js/pwa.js?v=5.2'
 ].map(absolute));
 const entryURLs = new Set([scope.href, absolute('index.html')]);
