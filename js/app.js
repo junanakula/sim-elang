@@ -147,9 +147,7 @@ function initApp() {
       const savedProfile = Store.get('s', 'simguru_profile');
       if (savedToken && savedProfile) {
         Object.assign(AppState, JSON.parse(savedProfile), { token: savedToken });
-        let tunggu = 0;
-        const siap = () => { if ((window.bootstrap && window.Chart) || ++tunggu > 25) showApp(); else setTimeout(siap, 200); };
-        siap();
+        showApp();
       } else {
         setDisplay('loginScreen', 'flex');
       }
@@ -159,7 +157,7 @@ function initApp() {
       setDisplay('appShell', 'none');
       setDisplay('loginScreen', 'flex');
     }
-  }, 500);
+  }, 0);
 
   try { setInterval(updateClock, 1000); updateClock(); } catch (e) {}
 }
@@ -313,10 +311,22 @@ function showApp() {
 function sesuaikanMenuV54(menu, peran) {
   const list = [...new Set(Array.isArray(menu) ? menu : [])];
   const roles = Array.isArray(peran) ? peran : [];
-  if (roles.includes('GR') && !list.includes('kelasMapel')) list.push('kelasMapel');
+  if (roles.includes('GR')) ['kelasMapel','jadwal'].forEach(k=>{if(!list.includes(k))list.push(k);});
   return roles.includes('KS') && !roles.includes('ADM')
     ? list.filter(key => MENU_DEFS[key] && MENU_DEFS[key].section !== 'Administrasi')
     : list;
+}
+// Segarkan menu dari server tanpa menambah permintaan saat membuka Dashboard.
+function perbaruiMenuV56(menu) {
+  if(!Array.isArray(menu)||!AppState.token)return;
+  const next=sesuaikanMenuV54(menu,AppState.peran);
+  if(JSON.stringify(next)===JSON.stringify(AppState.menu))return;
+  AppState.menu=next;
+  Store.set('s','simguru_profile',JSON.stringify({
+    nama:AppState.nama, peran:AppState.peran, peranUtama:AppState.peranUtama,
+    labelPeran:AppState.labelPeran, menu:next
+  }));
+  renderNavigation();
 }
 function renderNavigation() {
   AppState.menu = sesuaikanMenuV54(AppState.menu, AppState.peran);
@@ -331,7 +341,7 @@ function renderNavigation() {
     html += `<li class="nav-section-label">${sec}</li>`;
     sections[sec].forEach(key => {
       const def = MENU_DEFS[key];
-      html += `<li><a class="nav-item-link" data-page="${key}" onclick="navigateTo('${key}')"><i class="bi ${def.icon}"></i><span>${def.label}</span></a></li>`;
+      html += `<li><a class="nav-item-link${AppState.currentPage===key?' active':''}" data-page="${key}" onclick="navigateTo('${key}')"><i class="bi ${def.icon}"></i><span>${def.label}</span></a></li>`;
     });
   });
   document.getElementById('sidebarNav').innerHTML = html;
@@ -339,7 +349,7 @@ function renderNavigation() {
   const bottomKeys = BOTTOM_NAV_PRIORITY.filter(k => AppState.menu.includes(k)).slice(0, 5);
   document.getElementById('bottomNav').innerHTML = bottomKeys.map(key => {
     const def = MENU_DEFS[key];
-    return `<a class="bn-item" data-page="${key}" onclick="navigateTo('${key}')"><i class="bi ${def.icon}"></i><span>${def.label.split(' ')[0]}</span></a>`;
+    return `<a class="bn-item${AppState.currentPage===key?' active':''}" data-page="${key}" onclick="navigateTo('${key}')"><i class="bi ${def.icon}"></i><span>${def.label.split(' ')[0]}</span></a>`;
   }).join('');
 }
 
@@ -347,6 +357,7 @@ let navToken = 0;
 
 function navigateTo(pageKey) {
   if (!MENU_DEFS[pageKey]) return;
+  if(pageKey==='jurnal'&&!AppState.menu.includes('jurnal'))return showToast('Jurnal','Menu Jurnal Pembelajaran tidak tersedia.','warning');
   if (MENU_DEFS[pageKey].section === 'Administrasi' && punyaPeran(['KS']) && !punyaPeran(['ADM'])) return;
   navToken++;
   AppState.currentPage = pageKey;
@@ -597,6 +608,7 @@ async function renderDashboard() {
   safeRun('app-container', () => {
     if (!res.success) { container.innerHTML = emptyState(res.message); return; }
     const d = res.data;
+    perbaruiMenuV56(d.menu);
     if (d.dashboardPiket) {
       const actions = `<button class="btn dash-primary-action" onclick="navigateTo('absenSiswa')"><i class="bi bi-qr-code-scan"></i> Absen siswa</button><button class="btn dash-refresh" onclick="navigateTo('piketSiswa')"><i class="bi bi-calendar-check"></i> Absen piket siswa</button>`;
       container.innerHTML = dashHeaderV51('Dashboard petugas piket','Kehadiran siswa dan peringkat saldo poin.', 'dashboard',actions) + topSaldoHtmlV5(d.topSaldo);
@@ -605,11 +617,11 @@ async function renderDashboard() {
     AppState.dashboardData = d;
     const aksi = AppState.menu.includes('laporan') ? `<button class="btn dash-primary-action" onclick="navigateTo('laporan')"><i class="bi bi-file-earmark-bar-graph"></i> Laporan kehadiran</button>` : '';
     container.innerHTML = `
-      ${dashHeaderV51('Ringkasan sekolah hari ini','Kehadiran, jurnal pembelajaran, dan aktivitas sekolah.', 'dashboard',aksi)}
+      ${dashHeaderV51('Ringkasan sekolah hari ini',d.jurnal_pembelajaran_aktif===false?'Kehadiran dan aktivitas sekolah.':'Kehadiran, jurnal pembelajaran, dan aktivitas sekolah.', 'dashboard',aksi)}
       <section class="dash-kpi-grid" aria-label="Statistik sekolah hari ini">
         ${dashAttendanceCardV51('Kehadiran guru','bi-person-video3',d.guru,'guru')}
         ${dashAttendanceCardV51('Kehadiran siswa','bi-people',d.murid,'murid')}
-        ${dashSimpleKpiV51({label:'Kelengkapan jurnal',icon:'bi-journal-check',kind:'jurnal',value:dashPercentV51(d.jurnal.persen),detail:`${dashNumberV51(d.jurnal.terisi)} dari ${dashNumberV51(d.jurnal.total)} sesi terisi`,meter:d.jurnal.persen})}
+        ${d.jurnal_pembelajaran_aktif===false?dashSimpleKpiV51({label:'Jurnal pembelajaran',icon:'bi-journal-x',kind:'jurnal',value:'—',detail:'Dinonaktifkan oleh Admin'}):dashSimpleKpiV51({label:'Kelengkapan jurnal',icon:'bi-journal-check',kind:'jurnal',value:dashPercentV51(d.jurnal.persen),detail:`${dashNumberV51(d.jurnal.terisi)} dari ${dashNumberV51(d.jurnal.total)} sesi terisi`,meter:d.jurnal.persen})}
         <article class="kpi-card dash-kpi dash-kpi-total">
           ${dashKpiHeaderV51('bi-buildings','Warga sekolah')}
           <div class="kpi-value">${dashNumberV51(Number(d.guru.total)+Number(d.murid.total))}</div>
@@ -646,6 +658,9 @@ async function renderDashboard() {
     drawGuruDetail();
     renderTrenChart(d.trend);
     renderPieMurid(d.murid);
+    if(typeof Chart==='undefined')pastikanVendorV55('chart').then(()=>{
+      if(myToken===navToken&&AppState.dashboardData===d){renderGuruChart();renderTrenChart(d.trend);renderPieMurid(d.murid);}
+    }).catch(()=>{});
     initJadwalKelas(d.jadwal);
     muatKartuSupervisi();
   });
@@ -983,7 +998,10 @@ async function loadStatusAbsenGuru() {
 }
 
 async function loadJadwalHariIni() {
-  const res = await callServer('getJadwalHariIniUntukGuru', [AppState.token]);
+  const token=AppState.token, nav=navToken;
+  const res = await callServer('getJadwalHariIniUntukGuru', [token]);
+  if(token!==AppState.token||nav!==navToken)return;
+  if(res.success)perbaruiMenuV56(res.menu);
   const box = document.getElementById('jadwalHariIniBox');
   if (!box) return;
   safeRun('jadwalHariIniBox', () => {
@@ -994,7 +1012,7 @@ async function loadJadwalHariIni() {
           <div class="fw-semibold small">${esc(j.nama_mapel)} · ${esc(j.nama_kelas)}</div>
           <div class="text-muted" style="font-size:0.75rem;">${esc(j.waktu_mulai)}–${esc(j.waktu_selesai)} · ${esc(j.ruang)}</div>
         </div>
-        <button class="btn btn-soft-primary btn-sm" onclick="navigateTo('jurnal')">Isi Jurnal</button>
+        ${AppState.menu.includes('jurnal')?`<button class="btn btn-soft-primary btn-sm" onclick="navigateTo('jurnal')">Isi Jurnal</button>`:''}
       </div>`).join('');
   });
 }
@@ -1029,6 +1047,7 @@ function cameraHelpHtml(e, fileHandlerId) {
     </div>`;
 }
 async function decodeBarcodeFromFile(file) {
+  await pastikanVendorV55('scanner');
   const holder = new Html5Qrcode('qrFileHolder', { formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.QR_CODE, Html5QrcodeSupportedFormats.CODE_39, Html5QrcodeSupportedFormats.EAN_13], verbose: false });
   try { return await holder.scanFile(file, false); } finally { try { holder.clear(); } catch (e) {} }
 }
@@ -1212,8 +1231,9 @@ let scannerCamIdx = 0;
 async function startBarcodeScanner() {
   const myNav = navToken;
   await stopBarcodeScanner();
-  if (typeof Html5Qrcode === 'undefined') { showToast('Scanner', 'Library scanner belum termuat. Muat ulang halaman.', 'danger'); return; }
   try {
+    await pastikanVendorV55('scanner');
+    if(myNav!==navToken||!document.getElementById('scannerView'))return;
     const cams = await Html5Qrcode.getCameras();
     if (myNav !== navToken || !document.getElementById('scannerView')) return;
     if (!cams || !cams.length) throw new Error('Kamera tidak ditemukan.');
@@ -1329,6 +1349,8 @@ async function renderBarcodeSiswa() {
       if (!res.success) { container.innerHTML = emptyState(res.message); return; }
     } else showToast('Gagal', gen.message, 'danger');
   }
+  try{await pastikanVendorV55('barcode');}catch(e){if(myNav===navToken)container.innerHTML=emptyState('Pustaka barcode gagal dimuat. Periksa koneksi dan buka kembali menu.');return;}
+  if(myNav!==navToken)return;
   barcodeData = res.data || [];
   const kelasList = [...new Set(barcodeData.map(m => m.id_kelas).filter(Boolean))].sort();
   container.innerHTML = `
@@ -1373,8 +1395,17 @@ function drawBarcodeGrid() {
 // ============================================================
 // JURNAL PEMBELAJARAN
 // ============================================================
-function renderJurnal() {
-  const container = document.getElementById('app-container');
+async function renderJurnal() {
+  const container = document.getElementById('app-container'),token=AppState.token,nav=navToken;
+  container.innerHTML=spinnerHtml();
+  const res=await callServer('getMenuAktifV56',[token]);
+  if(token!==AppState.token||nav!==navToken)return;
+  if(!res.success){container.innerHTML=emptyState(res.message);return;}
+  perbaruiMenuV56(res.data.menu);
+  if(!AppState.menu.includes('jurnal')){
+    container.innerHTML=emptyState('Jurnal Pembelajaran sedang tidak tersedia. Hubungi Admin.');
+    return;
+  }
   container.innerHTML = `
     <div class="card-panel">
       <div class="panel-header"><h6 class="mb-0"><i class="bi bi-journal-text"></i> Isi Jurnal Pembelajaran</h6></div>
@@ -1401,10 +1432,19 @@ async function handleSimpanJurnal(event) {
   new FormData(form).forEach((v, k) => obj[k] = v);
   const btn = form.querySelector('[type="submit"]');
   btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Menyimpan...';
-  const res = await callServer('simpanJurnal', [AppState.token, obj]);
+  const token=AppState.token;
+  const res = await callServer('simpanJurnal', [token, obj]);
+  if(token!==AppState.token)return;
   btn.disabled = false; btn.innerHTML = '<i class="bi bi-save"></i> Simpan Jurnal';
   if (res.success) { showToast('Berhasil', res.message, 'success'); form.reset(); }
-  else showToast('Gagal', res.message, 'danger');
+  else {
+    showToast('Gagal',res.message,'danger');
+    if(/Jurnal Pembelajaran sedang dinonaktifkan/i.test(res.message||'')){
+      perbaruiMenuV56(AppState.menu.filter(k=>k!=='jurnal'));
+      // Pertahankan isi form yang belum disimpan, tetapi jangan izinkan kirim ulang.
+      btn.disabled=true;
+    }
+  }
 }
 
 // ============================================================
@@ -1547,21 +1587,25 @@ function renderCrudMurid() { renderGenericCrud('Murid'); }
 async function renderKelasMapel() {
   const myNav = navToken;
   const container = document.getElementById('app-container');
-  const g = await callServer('getAllData', [AppState.token, 'Guru']);
+  const g = await callServer('getDataMasterV55', [AppState.token, 'kelasMapel']);
   if (myNav !== navToken) return;
-  window.__guruList = (g.success ? g.data : []).filter(x => x.nama && x.status_aktif !== 'Nonaktif');
+  if(!g.success){container.innerHTML=emptyState(g.message);return;}
+  window.__guruList = g.data.guru.filter(x => x.nama && x.status_aktif !== 'Nonaktif');
   container.innerHTML = `<div class="row g-3">
     <div class="col-lg-7"><div id="crudPanel-Kelas"></div></div>
     <div class="col-lg-5"><div id="crudPanel-Mapel"></div></div>
   </div>`;
-  renderGenericCrud('Kelas', 'crudPanel-Kelas');
-  renderGenericCrud('Mapel', 'crudPanel-Mapel');
+  renderGenericCrud('Kelas', 'crudPanel-Kelas',g.data.kelas);
+  renderGenericCrud('Mapel', 'crudPanel-Mapel',g.data.mapel);
 }
 
 function crudReadOnlyV54(sheetName) {
   return ['Kelas','Mapel'].includes(sheetName) && !punyaPeran(['ADM','KS','WKS']);
 }
-function renderGenericCrud(sheetName, targetId) {
+function crudBolehHapusV55(sheetName) {
+  return !['Jadwal','JadwalPiket'].includes(sheetName)||punyaPeran(['ADM','KS','WKS']);
+}
+function renderGenericCrud(sheetName, targetId, rows) {
   targetId = targetId || 'app-container';
   const cfg = CrudRegistry[sheetName];
   const container = document.getElementById(targetId);
@@ -1580,7 +1624,8 @@ function renderGenericCrud(sheetName, targetId) {
       </table></div>
     </div>
   `;
-  loadCrudData(sheetName);
+  if(Array.isArray(rows)){CrudCache[sheetName]=rows;drawCrudRows(sheetName);}
+  else loadCrudData(sheetName);
 }
 
 async function loadCrudData(sheetName) {
@@ -1609,7 +1654,7 @@ function drawCrudRows(sheetName) {
         ${readOnly ? '' : `<td class="text-nowrap">
           ${cfg.rowActions ? cfg.rowActions(row, i) : ''}
           <button class="btn btn-ghost btn-sm" data-action="edit" data-sheet="${sheetName}" data-idx="${i}" title="Ubah"><i class="bi bi-pencil"></i></button>
-          <button class="btn btn-ghost btn-sm text-danger" data-action="delete" data-sheet="${sheetName}" data-idx="${i}" title="Hapus"><i class="bi bi-trash"></i></button>
+          ${crudBolehHapusV55(sheetName)?`<button class="btn btn-ghost btn-sm text-danger" data-action="delete" data-sheet="${sheetName}" data-idx="${i}" title="Hapus"><i class="bi bi-trash"></i></button>`:''}
         </td>`}
       </tr>`).join('');
   const panel = tbody.closest('.card-panel');
@@ -1683,6 +1728,7 @@ async function submitCrudForm() {
   } else showToast('Gagal', res.message, 'danger');
 }
 function confirmDeleteCrud(sheetName, record) {
+  if(!crudBolehHapusV55(sheetName))return;
   const idKey = Object.keys(record)[0];
   const id = record[idKey];
   const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('deleteModal'));
@@ -1784,6 +1830,14 @@ async function renderPengaturan() {
             <div><label class="form-label">Batas Masuk Murid</label><input class="form-control" name="batas_masuk_murid" value="${esc(c.batas_masuk_murid)}" placeholder="HH:MM"></div>
             <div><label class="form-label">Batas Alpa Murid</label><input class="form-control" name="batas_alpa_murid" value="${esc(c.batas_alpa_murid)}" placeholder="HH:MM"></div>
           </div>
+          ${isAdmin?`<div class="border rounded-3 p-3 mb-3">
+            <h6 class="mb-2"><i class="bi bi-sliders me-1"></i> Pengaturan Menu</h6>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="jurnalAktifV56" name="jurnal_pembelajaran_aktif" value="TRUE" ${String(c.jurnal_pembelajaran_aktif??'TRUE').trim().toUpperCase()!=='FALSE'?'checked':''} aria-describedby="jurnalAktifBantuV56">
+              <label class="form-check-label fw-semibold" for="jurnalAktifV56">Aktifkan Jurnal Pembelajaran</label>
+            </div>
+            <div class="form-text ms-4" id="jurnalAktifBantuV56">Centang untuk menampilkan dan mengizinkan pengisian jurnal pada akun yang berhak. Hilangkan centang untuk menonaktifkan. Data jurnal lama tidak dihapus.</div>
+          </div>`:''}
           <button type="submit" class="btn btn-primary"><i class="bi bi-save"></i> Simpan Pengaturan</button>
         </form>
       </div>
@@ -1825,12 +1879,17 @@ async function handleSimpanPengaturan(event) {
   event.preventDefault();
   const obj = {};
   new FormData(event.target).forEach((v, k) => obj[k] = v);
+  const jurnal=event.target.querySelector('#jurnalAktifV56');
+  if(jurnal&&punyaPeran(['ADM']))obj.jurnal_pembelajaran_aktif=jurnal.checked?'TRUE':'FALSE';
   const btn = event.target.querySelector('[type="submit"]');
   btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Menyimpan...';
-  const res = await callServer('simpanPengaturan', [AppState.token, obj]);
+  const token=AppState.token;
+  const res = await callServer('simpanPengaturan', [token, obj]);
+  if(token!==AppState.token)return;
   btn.disabled = false; btn.innerHTML = '<i class="bi bi-save"></i> Simpan Pengaturan';
   if (res.success) {
     showToast('Berhasil', res.message, 'success');
+    if(res.data)perbaruiMenuV56(res.data.menu);
     document.documentElement.style.setProperty('--primary', obj.warna_primer);
     setText('appTitleSidebar', obj.nama_sekolah || 'SIMGURU');
     setText('loginSchoolName', obj.nama_sekolah || 'SIMGURU');
@@ -2343,9 +2402,9 @@ const EXCEL_CONFIG = {
 };
 
 function canImportExcel() { return (AppState.peran || []).some(p => ['ADM', 'KS', 'WKS'].indexOf(p) !== -1); }
-function excelReady() {
-  if (typeof XLSX === 'undefined') { showToast('Excel', 'Pustaka Excel belum termuat. Periksa koneksi internet lalu muat ulang halaman.', 'danger'); return false; }
-  return true;
+async function excelReady() {
+  try { await pastikanVendorV55('excel');return true; }
+  catch(e){showToast('Excel','Pustaka Excel gagal dimuat. Periksa koneksi internet lalu coba lagi.','danger');return false;}
 }
 function normHeader(s) { return String(s || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]/g, ''); }
 function todayStamp() { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); }
@@ -2366,8 +2425,8 @@ function crudToolbarHtml(sheetName) {
     ${readOnly ? '<span class="small text-muted">Hanya lihat</span>' : `<button class="btn btn-primary btn-sm" onclick="openCrudForm('${sheetName}')"><i class="bi bi-plus-lg"></i> Tambah</button>`}</div>`;
 }
 
-function exportCrudExcel(sheetName) {
-  if (!excelReady()) return;
+async function exportCrudExcel(sheetName) {
+  if (!(await excelReady())) return;
   const ex = EXCEL_CONFIG[sheetName];
   const data = CrudCache[sheetName] || [];
   if (!data.length) return showToast('Export', 'Belum ada data untuk diekspor.', 'warning');
@@ -2381,8 +2440,8 @@ function exportCrudExcel(sheetName) {
   showToast('Export', `${data.length} data ${ex.label} berhasil diekspor.`, 'success');
 }
 
-function downloadExcelTemplate(sheetName) {
-  if (!excelReady()) return;
+async function downloadExcelTemplate(sheetName) {
+  if (!(await excelReady())) return;
   const ex = EXCEL_CONFIG[sheetName];
   const ws = XLSX.utils.aoa_to_sheet([ex.columns.map(c => c.header)].concat(ex.samples));
   ws['!cols'] = ex.columns.map(c => ({ wch: c.width }));
@@ -2401,9 +2460,9 @@ function pickExcelFile(sheetName) {
   inp.click();
 }
 
-function handleExcelFile(inp, sheetName) {
+async function handleExcelFile(inp, sheetName) {
   const file = inp.files && inp.files[0];
-  if (!file || !excelReady()) return;
+  if (!file || !(await excelReady())) return;
   if (file.size > 5 * 1024 * 1024) return showToast('Import', 'Ukuran file maksimal 5 MB.', 'warning');
   const ex = EXCEL_CONFIG[sheetName];
   const reader = new FileReader();
@@ -2543,9 +2602,10 @@ function piketCardHtml(pk) {
 async function renderJadwal() {
   const myNav = navToken;
   const container = document.getElementById('app-container');
-  const baca = nama => callServer('getAllData', [AppState.token, nama]).then(r => (r.success ? r.data : []));
-  const [guru, kelas, mapel] = await Promise.all([baca('Guru'), baca('Kelas'), baca('Mapel')]);
+  const res=await callServer('getDataMasterV55',[AppState.token,'jadwal']);
   if (myNav !== navToken) return;
+  if(!res.success){container.innerHTML=emptyState(res.message);return;}
+  const {guru,kelas,mapel,jadwal,piket}=res.data;
   window.__guruList = guru.filter(x => x.nama && x.status_aktif !== 'Nonaktif');
   window.__kelasList = kelas.filter(x => x.nama_rombel);
   window.__mapelList = mapel.filter(x => x.nama_mapel);
@@ -2557,8 +2617,8 @@ async function renderJadwal() {
     <div class="col-12"><div id="crudPanel-Jadwal"></div></div>
     <div class="col-12 col-xl-6"><div id="crudPanel-JadwalPiket"></div></div>
   </div>`;
-  renderGenericCrud('Jadwal', 'crudPanel-Jadwal');
-  renderGenericCrud('JadwalPiket', 'crudPanel-JadwalPiket');
+  renderGenericCrud('Jadwal', 'crudPanel-Jadwal',jadwal);
+  renderGenericCrud('JadwalPiket', 'crudPanel-JadwalPiket',piket);
 }
 function optsOf(f, record) {
   let opts = f.optionsFn ? f.optionsFn() : (f.options || []);
@@ -2798,11 +2858,24 @@ function muatSkripSekali(url) {
   _skripSedangDimuat[url] = new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = url; s.async = true;
-    s.onload = resolve;
-    s.onerror = () => { delete _skripSedangDimuat[url]; reject(new Error('Gagal memuat ' + url)); };
+    const gagal=()=>{clearTimeout(timer);delete _skripSedangDimuat[url];s.remove();reject(new Error('Gagal memuat '+url));};
+    const timer=setTimeout(gagal,20000);
+    s.onload=()=>{clearTimeout(timer);resolve();};
+    s.onerror=gagal;
     document.head.appendChild(s);
   });
   return _skripSedangDimuat[url];
+}
+const VENDOR_V55={
+  chart:['https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js',()=>typeof Chart!=='undefined'],
+  excel:['https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',()=>typeof XLSX!=='undefined'],
+  scanner:['https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js',()=>typeof Html5Qrcode!=='undefined'],
+  barcode:['https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js',()=>typeof JsBarcode!=='undefined']
+};
+async function pastikanVendorV55(nama){
+  const [url,siap]=VENDOR_V55[nama];
+  if(!siap())await muatSkripSekali(url);
+  if(!siap()){delete _skripSedangDimuat[url];throw new Error('Pustaka belum tersedia.');}
 }
 async function pastikanPustakaPdf() {
   if (!(window.jspdf && window.jspdf.jsPDF)) await muatSkripSekali(JSPDF_URL);
@@ -3164,11 +3237,11 @@ function drawLaporan() {
     </div>`;
 }
 
-function unduhLaporanExcel() {
+async function unduhLaporanExcel() {
   if (LapState.data && (LapState.data.meta.periode !== document.getElementById('lapPeriode').value || String(LapState.data.meta.param) !== lapParam())) return showToast('Laporan', 'Klik Tampilkan setelah mengubah periode.', 'warning');
   const d = LapState.data;
   if (!d) return showToast('Laporan', 'Tampilkan laporan terlebih dahulu.', 'warning');
-  if (!excelReady()) return;
+  if (!(await excelReady())) return;
   const { rows, rekap, kelas, ringkas: s, perKelas } = lapFilter();
   const m = d.meta, alpa = lapAlpaLabel(m.jenis);
   const kolD = lapKolomDetail(m.jenis), kolR = lapKolomRekap(m.jenis);
@@ -3725,10 +3798,10 @@ function lpNamaFile(h, ext) {
   const p = m.periode === 'semester' ? (String(m.param).endsWith('-1') ? 'Semester_Ganjil' : 'Semester_Genap') : { harian: 'Harian', bulanan: 'Bulanan', tahunan: 'Tahunan' }[m.periode];
   return `Laporan_Pelanggaran_${p}_${m.param}${h.kelas ? '_Kelas_' + String(h.kelas).replace(/[^\w\-]+/g, '_') : ''}${h.kat ? '_' + h.kat : ''}.${ext}`;
 }
-function unduhLaporanPelExcel() {
+async function unduhLaporanPelExcel() {
   if (LpState.data && (LpState.data.meta.periode !== document.getElementById('lpPeriode').value || String(LpState.data.meta.param) !== lpParam())) return showToast('Laporan', 'Klik Tampilkan setelah mengubah periode.', 'warning');
   if (!LpState.data) return showToast('Laporan', 'Tampilkan laporan terlebih dahulu.', 'warning');
-  if (!excelReady()) return;
+  if (!(await excelReady())) return;
   const h = lpHitung(), m = LpState.data.meta;
   const kop = [[String(m.sekolah).toUpperCase()], [m.alamat || ''], ['LAPORAN PELANGGARAN SISWA'], ['Periode: ' + lpSubjudul(h)],
     ['Dicetak oleh: ' + m.dicetakOleh + ' | ' + m.dicetakPada + ' WIB'], []];
@@ -4661,26 +4734,26 @@ async function tambahIndikatorSupV5() {
   showToast('Berhasil', res.message, 'success');
 }
 
-const PiketV5 = { data:null, rows:[], edits:new Map(), request:0, saving:false, kelas:'' };
+const PiketV5 = { data:null, rows:[], edits:new Map(), request:0, saving:false, kelas:'', roster:null, rosterTime:0, rosterToken:null };
 // Nilai historis disimpan tanpa migrasi; label laporan menyesuaikan dengan ceklis baru.
 const PiketStatusV5 = ['Melaksanakan','Tidak melaksanakan','Izin/Sakit'];
 function pilihanCeklisPiketV54() { return PiketV5.jenis === 'Zonasi' ? ['Piket','Tidak Piket','Izin/Sakit'] : ['Piket','Tidak Piket']; }
 function labelPiketV5(s) { return s === 'Melaksanakan' ? 'Piket' : s === 'Tidak melaksanakan' ? 'Tidak Piket' : s || 'Belum tercatat'; }
 function pilihanPiketV5(s) { return s === 'Melaksanakan' ? 'Piket' : s === 'Tidak melaksanakan' ? 'Tidak Piket' : s === 'Izin/Sakit' ? 'Izin/Sakit' : ''; }
 function renderPiketSiswaV5() {
-  PiketV5.data = null; PiketV5.rows = []; PiketV5.edits = new Map(); PiketV5.saving = false; PiketV5.kelas = '';
+  PiketV5.data = null; PiketV5.rows = []; PiketV5.edits = new Map(); PiketV5.saving = false; PiketV5.kelas = ''; PiketV5.roster=null; PiketV5.rosterTime=0; PiketV5.rosterToken=null;
   document.getElementById('app-container').innerHTML = `
     <div class="card-panel mb-3">
       <div class="panel-header d-flex flex-wrap align-items-center justify-content-between gap-2"><h6 class="mb-0"><i class="bi bi-calendar-check"></i> Absen Piket Siswa</h6><button class="btn btn-ghost btn-sm" onclick="if(!PiketV5.edits.size||confirm('Perubahan belum disimpan. Buka laporan?'))navigateTo('laporanPiketSiswa')"><i class="bi bi-file-earmark-bar-graph"></i> Laporan</button></div>
       <div class="row g-2 align-items-end"><div class="col-6 col-md-3"><label for="piketTglV5" class="form-label small">Tanggal tugas</label><input id="piketTglV5" type="date" class="form-control" value="${todayStamp()}" max="${todayStamp()}" onchange="muatPiketV5(true)"></div>
         <div class="col-6 col-md-3"><label for="piketJenisV5" class="form-label small">Jenis piket</label><select id="piketJenisV5" class="form-select" onchange="muatPiketV5(true)"><option>Zonasi</option><option>Kelas</option></select></div>
-        <div class="col-auto"><button class="btn btn-ghost" onclick="muatPiketV5(true)"><i class="bi bi-arrow-clockwise"></i> Muat ulang</button></div>
+        <div class="col-auto"><button class="btn btn-ghost" onclick="muatPiketV5(true,true)"><i class="bi bi-arrow-clockwise"></i> Muat ulang</button></div>
         ${punyaPeran(['ADM','KS','WKS','BK']) ? '<div class="col-auto"><button id="piketSyncV5" class="btn btn-ghost" onclick="sinkronPiketUIV5()"><i class="bi bi-arrow-repeat"></i> Sinkron ulang poin</button></div>' : ''}</div>
     </div>
     <div id="piketKontenV5">${spinnerHtml()}</div>`;
   muatPiketV5();
 }
-async function muatPiketV5(periksaEdit=false) {
+async function muatPiketV5(periksaEdit=false,forceFull=false) {
   if (PiketV5.saving) return;
   const t=document.getElementById('piketTglV5'), j=document.getElementById('piketJenisV5'), mount=document.getElementById('piketKontenV5');
   if (!t||!j||!mount) return;
@@ -4693,12 +4766,15 @@ async function muatPiketV5(periksaEdit=false) {
   const nav=navToken, request=++PiketV5.request, tanggal=t.value, jenis=j.value;
   mount.innerHTML=spinnerHtml();
   if (!tanggal || tanggal>todayStamp()) {mount.innerHTML=emptyState('Pilih tanggal hari ini atau sebelumnya.');return;}
-  const res=await callServer('getPiketSiswa',[AppState.token,tanggal,jenis],60000);
+  const reuse=!forceFull&&Array.isArray(PiketV5.roster)&&PiketV5.rosterToken===AppState.token&&Date.now()-PiketV5.rosterTime<60000;
+  const res=await callServer('getPiketSiswa',[AppState.token,tanggal,jenis,reuse],60000);
   if (nav!==navToken||request!==PiketV5.request) return;
   if(!res.success){mount.innerHTML=emptyState(res.message);return;}
+  if(Array.isArray(res.data.murid)){PiketV5.roster=res.data.murid;PiketV5.rosterTime=Date.now();PiketV5.rosterToken=AppState.token;}
+  else if(!reuse){mount.innerHTML=emptyState('Daftar siswa tidak tersedia. Klik Muat ulang.');return;}
   PiketV5.data=res.data;PiketV5.tanggal=tanggal;PiketV5.jenis=jenis;
   const old=new Map((res.data.rows||[]).map(r=>[String(r.id_murid),r]));
-  const all=new Map((res.data.murid||[]).map(m=>[String(m.id_murid),{id:String(m.id_murid),nama:m.nama,NIS:m.NIS||'',kelas:m.kelas,rec:null}]));
+  const all=new Map((PiketV5.roster||[]).map(m=>[String(m.id_murid),{id:String(m.id_murid),nama:m.nama,NIS:m.NIS||'',kelas:m.kelas,rec:null}]));
   old.forEach((r,id)=>{
     if (!all.has(id)) all.set(id,{id,nama:r.nama_murid,NIS:r.NIS,kelas:r.kelas,rec:null,riwayat:true});
     const m=all.get(id); m.rec=r; m.kelas=r.kelas||m.kelas; m.NIS=m.NIS||r.NIS||'';
@@ -4755,6 +4831,7 @@ function piketSemuaV5() {
 }
 function drawCeklisPiketV5() {
   const box=document.getElementById('piketListV5'),sum=document.getElementById('piketSummaryV5');if(!box)return;
+  const indices=new Map(PiketV5.rows.map((m,i)=>[m.id,i]));
   const list=daftarCeklisPiketV5(), counts={Piket:0,'Tidak Piket':0,'Izin/Sakit':0,belum:0};
   list.forEach(m=>{const s=efektifPiketV5(m);counts[s||'belum']++;});
   sum.innerHTML=`Piket <b>${counts.Piket}</b> · Tidak Piket <b>${counts['Tidak Piket']}</b> · ${PiketV5.jenis==='Zonasi'||counts['Izin/Sakit']?`Izin/Sakit <b>${counts['Izin/Sakit']}</b> · `:''}Belum diceklis <b>${counts.belum}</b>`+(PiketV5.edits.size?` · <span class="text-warning fw-semibold">${PiketV5.edits.size} perubahan belum disimpan</span>`:'');
@@ -4762,7 +4839,7 @@ function drawCeklisPiketV5() {
   box.innerHTML=`<div class="table-wrap"><table class="data-table manual-table piket-checklist" style="min-width:600px">
     <thead><tr><th>No</th><th>Murid</th><th>Status Saat Ini</th><th class="text-center th-hadir">Piket</th><th class="text-center th-alpa">Tidak Piket</th>${PiketV5.jenis==='Zonasi'?'<th class="text-center th-izin">Izin/Sakit</th>':''}<th>Lokasi</th></tr></thead>
     <tbody>${list.map((m,i)=>{
-      const s=efektifPiketV5(m),idx=PiketV5.rows.indexOf(m),cell=(status,cls)=>`<td class="text-center"><input type="checkbox" class="chk-status ${cls}" ${s===status?'checked':''} ${PiketV5.saving?'disabled':''} onchange="ubahCeklisPiketV5(${idx},'${status}',this.checked)" aria-label="${status} ${esc(m.nama)}"></td>`;
+      const s=efektifPiketV5(m),idx=indices.get(m.id),cell=(status,cls)=>`<td class="text-center"><input type="checkbox" class="chk-status ${cls}" ${s===status?'checked':''} ${PiketV5.saving?'disabled':''} onchange="ubahCeklisPiketV5(${idx},'${status}',this.checked)" aria-label="${status} ${esc(m.nama)}"></td>`;
       return `<tr class="${s==='Piket'?'row-hadir':s==='Tidak Piket'?'row-tidak-piket':s==='Izin/Sakit'?'row-izin-piket':''}"><td>${i+1}</td><td><div class="fw-semibold">${esc(m.nama)}</div><div class="text-muted" style="font-size:.72rem;">NIS ${esc(m.NIS||'—')} · ${esc(m.kelas)}</div></td><td>${chipPiketV5(m.rec&&m.rec.status)}</td>${cell('Piket','chk-hadir')}${cell('Tidak Piket','chk-alpa')}${PiketV5.jenis==='Zonasi'?cell('Izin/Sakit','chk-izin'):''}<td>${esc(m.rec&&m.rec.lokasi||'—')}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
@@ -4783,7 +4860,14 @@ async function simpanPiketUIV5() {
   if(nav!==navToken||request!==PiketV5.request)return;
   PiketV5.saving=false;controls.forEach(e=>e.disabled=false);btn.innerHTML=label;
   showToast(res.success?'Piket tersimpan':'Periksa penyimpanan',res.message,res.success?'success':'danger');
-  if(res.success){PiketV5.edits.clear();muatPiketV5();}
+  if(res.success){
+    PiketV5.edits.clear();
+    if(res.data&&Array.isArray(res.data.savedRows)){
+      const saved=new Map(res.data.savedRows.map(r=>[String(r.id_murid),r]));
+      PiketV5.rows.forEach(m=>{if(saved.has(m.id))m.rec=saved.get(m.id);});
+      drawCeklisPiketV5();
+    }else muatPiketV5();
+  }
 }
 async function sinkronPiketUIV5() {
   if (PiketV5.saving) return;
@@ -4800,8 +4884,8 @@ async function sinkronPiketUIV5() {
 
 const LaporanPiketV5 = {data:null,request:0};
 const KolPiketV5 = [
-  ['Tanggal','tanggal',13],['Jenis','jenis',12],['Nama siswa','nama_murid',28],['NIS','NIS',13],['Kelas','kelas',10],
-  ['Lokasi','lokasi',25],['Status','status',22],['Keterangan','keterangan',35],['Petugas','nama_petugas',22]
+  ['Nama siswa','nama_murid',32],['NIS','NIS',13],['Kelas','kelas',16],
+  ['Piket','piket',12],['Tidak Piket','tidak_piket',15],['Izin/Sakit','izin_sakit',14],['Total','total',12]
 ];
 function renderLaporanPiketV5() {
   LaporanPiketV5.data=null;
@@ -4831,7 +4915,7 @@ async function muatLaporanPiketV5() {
   if(!dari||!sampai||dari>sampai) return showToast('Laporan','Rentang tanggal tidak valid.','warning');
   const nav=navToken, request=++LaporanPiketV5.request, btn=document.getElementById('lpikTampil'), mount=document.getElementById('lpikHasil');
   LaporanPiketV5.data=null; btn.disabled=true; document.getElementById('lpikExcel').disabled=true; document.getElementById('lpikPdf').disabled=true; mount.innerHTML=spinnerHtml();
-  const res=await callServer('getLaporanPiketSiswa',[AppState.token,dari,sampai,jenis,kelas,status],90000);
+  const res=await callServer('getRekapPiketSiswaV55',[AppState.token,dari,sampai,jenis,kelas,status],90000);
   if(nav!==navToken||request!==LaporanPiketV5.request)return;
   btn.disabled=false;
   if(!res.success){mount.innerHTML=emptyState(res.message);return;}
@@ -4840,30 +4924,30 @@ async function muatLaporanPiketV5() {
   sel.innerHTML='<option value="">Semua kelas</option>'+res.data.kelasList.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('');sel.value=kelas;
   document.getElementById('lpikExcel').disabled=false;document.getElementById('lpikPdf').disabled=false;
   const d=res.data;
-  mount.innerHTML=`<div class="card-panel"><div class="panel-header"><div><h6 class="mb-1">Rekap Piket Siswa</h6><div class="small text-muted">${esc(subPiketV5(d.meta))}</div></div></div>
-    <div class="row g-2 mb-3">${PiketStatusV5.map(st=>`<div class="col-6 col-md"><div class="border rounded p-2"><span class="small text-muted">${esc(labelPiketV5(st))}</span><div class="fw-bold fs-5">${d.total[st]||0}</div></div></div>`).join('')}</div>
-    <div class="table-wrap"><table class="data-table" style="min-width:900px"><thead><tr><th>No</th>${KolPiketV5.map(k=>`<th>${esc(k[0])}</th>`).join('')}</tr></thead>
-    <tbody>${d.rows.length ? d.rows.map((r,i)=>`<tr><td>${i+1}</td>${KolPiketV5.map(k=>`<td>${k[1]==='status'?chipPiketV5(r.status):esc(valPiketV5(r,k[1]))}</td>`).join('')}</tr>`).join(''):'<tr><td colspan="10">Tidak ada catatan piket pada periode ini.</td></tr>'}</tbody></table></div></div>`;
+  mount.innerHTML=`<div class="card-panel"><div class="panel-header"><div><h6 class="mb-1">Rekap Piket per Siswa</h6><div class="small text-muted">${esc(subPiketV5(d.meta))}</div></div></div>
+    <div class="row g-2 mb-3"><div class="col-6 col-md"><div class="border rounded p-2"><span class="small text-muted">Jumlah siswa</span><div class="fw-bold fs-5">${d.rows.length}</div></div></div>${PiketStatusV5.map(st=>`<div class="col-6 col-md"><div class="border rounded p-2"><span class="small text-muted">${esc(labelPiketV5(st))}</span><div class="fw-bold fs-5">${d.total[st]||0}</div></div></div>`).join('')}</div>
+    <div class="table-wrap"><table class="data-table" style="min-width:690px"><thead><tr><th>No</th>${KolPiketV5.map(k=>`<th>${esc(k[0])}</th>`).join('')}</tr></thead>
+    <tbody>${d.rows.length ? d.rows.map((r,i)=>`<tr><td>${i+1}</td>${KolPiketV5.map(k=>`<td>${esc(valPiketV5(r,k[1]))}</td>`).join('')}</tr>`).join(''):'<tr><td colspan="8">Tidak ada catatan piket pada periode ini.</td></tr>'}</tbody></table></div></div>`;
 }
 function subPiketV5(m){return fmtTgl(m.dari)+' – '+fmtTgl(m.sampai)+' | '+(m.jenis||'Semua jenis')+' | '+(m.kelas?'Kelas '+m.kelas:'Semua kelas')+' | '+(m.status?labelPiketV5(m.status):'Semua status');}
-function valPiketV5(r,k){return k==='tanggal'?fmtTgl(r[k]):k==='status'?labelPiketV5(r[k]):String(r[k]===null||r[k]===undefined?'':r[k]);}
+function valPiketV5(r,k){return ['piket','tidak_piket','izin_sakit','total'].includes(k)?Number(r[k]||0):String(r[k]??'');}
 function namaFilePiketV5(m,ext){return 'Laporan_Piket_'+m.dari+'_'+m.sampai+(m.jenis?'_'+m.jenis:'')+(m.kelas?'_'+String(m.kelas).replace(/[^\w-]+/g,'_'):'')+(m.status?'_'+labelPiketV5(m.status).replace(/[^\w-]+/g,'_'):'')+'.'+ext;}
-function excelPiketV5(){
-  const d=LaporanPiketV5.data;if(!d)return;if(!excelReady())return;
-  const m=d.meta, kop=[[m.sekolah],[m.alamat],['LAPORAN PIKET SISWA'],[subPiketV5(m)],['Dicetak oleh: '+m.dicetakOleh+' | '+m.dicetakPada+' WIB'],[]];
-  const wb=XLSX.utils.book_new(), ring=XLSX.utils.aoa_to_sheet(kop.concat([['Status','Jumlah']],PiketStatusV5.map(st=>[labelPiketV5(st),d.total[st]||0])));
+async function excelPiketV5(){
+  const d=LaporanPiketV5.data;if(!d)return;if(!(await excelReady()))return;
+  const m=d.meta, kop=[[m.sekolah],[m.alamat],['REKAP PIKET PER SISWA'],[subPiketV5(m)],['Dicetak oleh: '+m.dicetakOleh+' | '+m.dicetakPada+' WIB'],[]];
+  const wb=XLSX.utils.book_new(), ring=XLSX.utils.aoa_to_sheet(kop.concat([['Status','Jumlah']],PiketStatusV5.map(st=>[labelPiketV5(st),d.total[st]||0]),[['Jumlah siswa',d.rows.length]]));
   const detail=XLSX.utils.aoa_to_sheet(kop.concat([['No'].concat(KolPiketV5.map(k=>k[0]))],d.rows.map((r,i)=>[i+1].concat(KolPiketV5.map(k=>valPiketV5(r,k[1]))))));
   ring['!cols']=[{wch:32},{wch:15}];detail['!cols']=[{wch:5}].concat(KolPiketV5.map(k=>({wch:k[2]})));
   detail['!merges']=kop.slice(0,5).map((_,i)=>({s:{r:i,c:0},e:{r:i,c:KolPiketV5.length}}));
-  XLSX.utils.book_append_sheet(wb,ring,'Ringkasan');XLSX.utils.book_append_sheet(wb,detail,'Detail');XLSX.writeFile(wb,namaFilePiketV5(m,'xlsx'));
+  XLSX.utils.book_append_sheet(wb,ring,'Ringkasan');XLSX.utils.book_append_sheet(wb,detail,'Rekap Per Siswa');XLSX.writeFile(wb,namaFilePiketV5(m,'xlsx'));
 }
 async function pdfPiketV5(){
   const d=LaporanPiketV5.data;if(!d)return;
   try{await pastikanPustakaPdf();}catch(e){return showToast('PDF','Pustaka PDF gagal dimuat. Periksa koneksi internet.','danger');}
   const m=d.meta,doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();
-  let y=supKopPdf(doc,m,'LAPORAN PIKET SISWA',subPiketV5(m));
-  doc.autoTable({startY:y,head:[PiketStatusV5.map(labelPiketV5)],body:[PiketStatusV5.map(st=>d.total[st]||0)],margin:{left:14,right:14},headStyles:{fillColor:[30,94,255]},styles:{fontSize:9}});
+  let y=supKopPdf(doc,m,'REKAP PIKET PER SISWA',subPiketV5(m));
+  doc.autoTable({startY:y,head:[['Jumlah siswa'].concat(PiketStatusV5.map(labelPiketV5))],body:[[d.rows.length].concat(PiketStatusV5.map(st=>d.total[st]||0))],margin:{left:14,right:14},headStyles:{fillColor:[30,94,255]},styles:{fontSize:9}});
   y=doc.lastAutoTable.finalY+5;
-  doc.autoTable({startY:y,head:[['No'].concat(KolPiketV5.map(k=>k[0]))],body:d.rows.length?d.rows.map((r,i)=>[i+1].concat(KolPiketV5.map(k=>pdfTeks(valPiketV5(r,k[1]))))):[[{content:'Tidak ada catatan pada periode ini.',colSpan:10}]],margin:{left:14,right:14,bottom:14},styles:{fontSize:8,cellPadding:1.4,overflow:'linebreak'},headStyles:{fillColor:[30,94,255]}});
+  doc.autoTable({startY:y,head:[['No'].concat(KolPiketV5.map(k=>k[0]))],body:d.rows.length?d.rows.map((r,i)=>[i+1].concat(KolPiketV5.map(k=>pdfTeks(valPiketV5(r,k[1]))))):[[{content:'Tidak ada catatan pada periode ini.',colSpan:8}]],margin:{left:14,right:14,bottom:14},styles:{fontSize:8,cellPadding:1.4,overflow:'linebreak'},headStyles:{fillColor:[30,94,255]}});
   supFooterPdf(doc,m);doc.save(namaFilePiketV5(m,'pdf'));
 }
