@@ -2856,7 +2856,7 @@ async function simpanAbsenManual() {
 // ============================================================
 // LAPORAN KEHADIRAN — Siswa & Guru (Harian / Bulanan / Tahunan) → Excel & PDF
 // ============================================================
-const LapState = { data: null, kelasList: [] };
+const LapState = { data: null, kelasList: [], detailGuru: false };
 const JSPDF_URL = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js';
 const AUTOTABLE_URL = 'https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js';
 
@@ -2900,6 +2900,7 @@ async function renderLaporan() {
   if (myNav !== navToken) return;
   LapState.kelasList = kr.success ? (kr.data || []) : [];
   LapState.data = null;
+  LapState.detailGuru = false;
   const hari = todayStamp(), yNow = Number(hari.slice(0, 4)), mNow = Number(hari.slice(5, 7));
   const tahun = []; for (let y = yNow; y >= yNow - 5; y--) tahun.push(y);
   container.innerHTML = `
@@ -2933,10 +2934,6 @@ async function renderLaporan() {
         <button class="btn btn-ghost btn-sm" onclick="unduhLaporanPdf()"><i class="bi bi-file-earmark-pdf text-danger"></i> Unduh PDF</button>
         <button class="btn btn-ghost btn-sm" id="lapBtnCatat" onclick="openCatatGuruModal()" style="display:none;"><i class="bi bi-person-x"></i> Catat Guru Tidak Hadir</button>
         <div class="ms-md-auto d-flex flex-wrap gap-3">
-          <div class="form-check mb-0" id="lapWrapSertakanHadir">
-            <input class="form-check-input" type="checkbox" id="lapSertakanHadir">
-            <label class="form-check-label small" for="lapSertakanHadir">Tampilkan juga yang hadir di tabel detail</label>
-          </div>
           <div class="form-check mb-0">
             <input class="form-check-input" type="checkbox" id="lapOtomatis" checked>
             <label class="form-check-label small" for="lapOtomatis" id="lapOtomatisLabel"></label>
@@ -2949,12 +2946,11 @@ async function renderLaporan() {
   lapUbahPeriode();
 }
 
-function lapAlpaLabel(jenis) { return jenis === 'guru' ? 'Tanpa Ket.' : 'Alpa'; }
+function lapAlpaLabel(jenis) { return jenis === 'guru' ? 'Tanpa Keterangan' : 'Alpa'; }
 function lapUbahJenis() {
   const jenis = document.getElementById('lapJenis').value;
   document.getElementById('lapWrapKelas').style.display = jenis === 'murid' ? '' : 'none';
   document.getElementById('lapWrapStatus').style.display = jenis === 'murid' ? 'none' : '';
-  document.getElementById('lapWrapSertakanHadir').style.display = jenis === 'murid' ? 'none' : '';
   document.getElementById('lapBtnCatat').style.display = jenis === 'guru' ? '' : 'none';
   document.getElementById('lapStatus').innerHTML =
     `<option value="">Semua status</option><option value="Hadir">Hadir</option><option value="Terlambat">Terlambat</option><option value="Sakit">Sakit</option><option value="Izin">Izin</option>` +
@@ -2963,6 +2959,7 @@ function lapUbahJenis() {
     ? 'Hitung guru yang tidak tercatat sebagai Tanpa Keterangan'
     : 'Hitung murid yang tidak tercatat sebagai Alpa';
   LapState.data = null;
+  LapState.detailGuru = false;
   document.getElementById('lapHasil').innerHTML = '<div class="empty-state"><i class="bi bi-file-earmark-bar-graph"></i>Klik <b>Tampilkan</b> untuk memuat laporan.</div>';
 }
 function lapUbahPeriode() {
@@ -2972,9 +2969,8 @@ function lapUbahPeriode() {
   document.getElementById('lapWrapTahun').style.display = p === 'harian' ? 'none' : '';
   const wrapSemester = document.getElementById('lapWrapSemester');
   if (wrapSemester) wrapSemester.style.display = p === 'semester' ? '' : 'none';
-  const cb = document.getElementById('lapSertakanHadir');
-  if (cb) cb.checked = p === 'harian'; // laporan harian umumnya butuh daftar lengkap
   LapState.data = null;
+  LapState.detailGuru = false;
   document.getElementById('lapHasil').innerHTML = emptyState('Klik Tampilkan untuk memuat periode baru.');
 }
 function lapParam() {
@@ -2986,7 +2982,7 @@ function lapParam() {
   return th;
 }
 
-async function tampilkanLaporan() {
+async function tampilkanLaporan(opsiDetailGuru = null) {
   const btn = document.getElementById('lapBtnTampil');
   if (!btn || btn.dataset.loading === '1') return;
   const jenis = document.getElementById('lapJenis').value;
@@ -2995,22 +2991,34 @@ async function tampilkanLaporan() {
   if (!param) return showToast('Laporan', 'Tanggal belum dipilih.', 'warning');
   if (jenis === 'murid' && !document.getElementById('lapKelas').value) return showToast('Laporan', 'Silakan pilih kelas terlebih dahulu.', 'warning');
 
-  const labelAwal = btn.innerHTML;
+  LapState.data = null;
+  LapState.detailGuru = false;
+  const navAwal = navToken;
   btn.dataset.loading = '1';
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner-inline"></span> Memuat...';
   const box = document.getElementById('lapHasil');
+  const masihHalaman = () => navToken === navAwal && document.getElementById('lapBtnTampil') === btn;
+  const masihPilihan = () => masihHalaman() && document.getElementById('lapJenis').value === jenis &&
+    document.getElementById('lapPeriode').value === periode && lapParam() === param &&
+    (jenis !== 'murid' || document.getElementById('lapKelas').value === kelasAwal);
+  const kelasAwal = jenis === 'murid' ? document.getElementById('lapKelas').value : '';
   if (box) box.innerHTML = '<div class="page-loading"><div class="spinner-border spinner-border-sm text-primary"></div><div class="small mt-2">Sedang menghitung laporan ' + (periode === 'tahunan' ? 'tahunan' : periode) + '...</div></div>';
 
   try {
     const opsi = {
-      kelas: jenis === 'murid' ? document.getElementById('lapKelas').value : '',
+      kelas: kelasAwal,
       otomatis: document.getElementById('lapOtomatis').checked,
-      sertakanHadir: document.getElementById('lapSertakanHadir').checked
+      // Rekap tetap menghitung semua status. Hanya baris detail yang dipilih.
+      sertakanHadir: jenis === 'guru' && opsiDetailGuru ? opsiDetailGuru.sertakanHadir === true : periode === 'harian'
     };
     // Laporan tahunan memerlukan pemrosesan lebih banyak data.
     const batasTunggu = periode === 'tahunan' ? 180000 : 90000;
     const res = await callServer('getLaporanKehadiran', [AppState.token, jenis, periode, param, opsi], batasTunggu);
+    if (!masihPilihan()) {
+      if (masihHalaman() && box) box.innerHTML = emptyState('Klik Tampilkan untuk memuat pilihan terbaru.');
+      return;
+    }
     if (!res || !res.success) {
       const pesan = res && res.message ? res.message : 'Server tidak mengembalikan data laporan.';
       if (box) box.innerHTML = '<div class="alert alert-danger"><b>Laporan gagal dimuat.</b><br>' + esc(pesan) + '</div>';
@@ -3021,15 +3029,20 @@ async function tampilkanLaporan() {
       throw new Error('Format data laporan dari server tidak lengkap. Periksa fungsi getLaporanKehadiran pada Kode.gs.');
     }
     LapState.data = res.data;
+    LapState.detailGuru = jenis === 'guru' && !!opsiDetailGuru;
     drawLaporan();
   } catch (e) {
+    if (!masihPilihan()) {
+      if (masihHalaman() && box) box.innerHTML = emptyState('Klik Tampilkan untuk memuat pilihan terbaru.');
+      return;
+    }
     console.error('[SIMGURU] tampilkanLaporan:', e);
     const pesan = e && e.message ? e.message : 'Terjadi kesalahan saat menampilkan laporan.';
     if (box) box.innerHTML = '<div class="alert alert-danger"><b>Terjadi kesalahan saat menampilkan laporan.</b><br>' + esc(pesan) + '</div>';
     showToast('Laporan', pesan, 'danger');
   } finally {
     const b2 = document.getElementById('lapBtnTampil');
-    if (b2) {
+    if (masihHalaman() && b2) {
       b2.disabled = false;
       b2.dataset.loading = '0';
       b2.innerHTML = '<i class="bi bi-search"></i> Tampilkan';
@@ -3047,7 +3060,7 @@ function lapKolomRekap(jenis) {
   const angka = [{ h: 'Hadir', k: 'hadir', w: 8 }, { h: 'Terlambat', k: 'terlambat', w: 11 }, { h: 'Sakit', k: 'sakit', w: 8 }, { h: 'Izin', k: 'izin', w: 8 }, { h: alpa, k: 'alpa', w: 10 }, { h: jenis === 'murid' ? 'Total S+I+A' : 'Total Tdk Hadir', k: 'totalSIA', w: 13 }, { h: '% Hadir', k: 'persenTxt', w: 9 }];
   return jenis === 'murid'
     ? [{ h: 'Nama Siswa', k: 'nama', w: 30 }, { h: 'NIS', k: 'info', w: 14 }, { h: 'Kelas', k: 'kelas', w: 10 }].concat(angka)
-    : [{ h: 'Nama Guru', k: 'nama', w: 32 }, { h: 'NIP', k: 'info', w: 22 }].concat(angka);
+    : [{ h: 'Nama Guru', k: 'nama', w: 32 }, { h: 'NIP', k: 'info', w: 22 }].concat(angka.slice(0, 5).map(c => c.k === 'alpa' ? { ...c, w: 21 } : c));
 }
 const LAP_KOLOM_TEKS = ['nama', 'info', 'kelas', 'persenTxt'];
 function lapJudul(d) {
@@ -3124,12 +3137,13 @@ function lapFilter() {
   const cocok = st => !f || (f === 'ALPA' ? (st === 'Alpa' || st === 'Tanpa Keterangan') : st === f);
   const key = { Hadir: 'hadir', Terlambat: 'terlambat', Sakit: 'sakit', Izin: 'izin', ALPA: 'alpa' }[f];
   const rekapKelas = d.rekap.filter(r => !kelas || r.kelas === kelas).map(r => Object.assign({}, r, { totalSIA: r.sakit + r.izin + r.alpa }));
+  const rekapTampil = rekapKelas.filter(r => !f || r[key] > 0);
   return {
     filter: f, kelas: kelas,
-    ringkas: lapHitungRingkas(rekapKelas, d.ringkasan.hariEfektif),
+    ringkas: lapHitungRingkas(d.meta.jenis === 'guru' ? rekapTampil : rekapKelas, d.ringkasan.hariEfektif),
     perKelas: (d.meta.jenis === 'murid' && !kelas) ? lapRekapPerKelas(d.rekap, d.ringkasan.hariEfektif) : [],
     rows: d.rows.filter(r => (!kelas || r.kelas === kelas) && cocok(r.status)),
-    rekap: rekapKelas.filter(r => !f || r[key] > 0)
+    rekap: rekapTampil
   };
 }
 /** Baris JUMLAH untuk tabel rekap per siswa/guru (sejajar dengan kolom kolR). */
@@ -3146,7 +3160,33 @@ function lapBarisTotal(kolR, rekap, hariEfektif) {
 function lapCell(r, k) { return r[k] === undefined || r[k] === null ? '' : String(r[k]); }
 function lapRingkasTeks(d, s) {
   const m = d.meta;
+  if (m.jenis === 'guru') return `Hadir: ${s.hadir}   Terlambat: ${s.terlambat}   Sakit: ${s.sakit}   Izin: ${s.izin}   Tanpa Keterangan: ${s.alpa}`;
   return `Hadir: ${s.hadir}   Terlambat: ${s.terlambat}   Sakit: ${s.sakit}   Izin: ${s.izin}   ${lapAlpaLabel(m.jenis)}: ${s.alpa}   |   ${s.jumlahOrang} ${m.jenis === 'murid' ? 'siswa' : 'guru'} · ${s.hariEfektif} hari efektif · kehadiran ${s.persenHadir}%`;
+}
+
+function lapToggleDetailGuru() {
+  if (!LapState.data || LapState.data.meta.jenis !== 'guru') return;
+  LapState.detailGuru = !LapState.detailGuru;
+  drawLaporan();
+  const tombol = document.getElementById('lapToggleDetailGuru');
+  if (tombol && tombol.focus) tombol.focus();
+}
+function lapGantiSertakanHadirGuru(checked) {
+  const d = LapState.data;
+  if (!d || d.meta.jenis !== 'guru' || !LapState.detailGuru) return;
+  if (d.meta.periode !== document.getElementById('lapPeriode').value || String(d.meta.param) !== lapParam()) {
+    drawLaporan();
+    return showToast('Laporan', 'Klik Tampilkan setelah mengubah periode.', 'warning');
+  }
+  return tampilkanLaporan({ sertakanHadir: checked === true });
+}
+function lapFilterGuruTeks(f) {
+  return f ? 'Filter: ' + (f === 'ALPA' ? 'Tanpa Keterangan' : f) : '';
+}
+function lapKeteranganDetailGuru(d) {
+  const catatan = [d.meta.sertakanHadir ? 'Detail mencakup baris Hadir.' : 'Detail tidak menyertakan baris Hadir.'];
+  if (d.terpotong) catatan.push('Data detail dibatasi 6.000 baris pertama sebelum filter status; rekap tetap lengkap.');
+  return catatan.join(' ');
 }
 
 function drawLaporan() {
@@ -3183,67 +3223,65 @@ function drawLaporan() {
       </div>`;
     return;
   }
-  const bisaLampiran = bolehLihatSemuaLampiran();
-  const TAMPIL_MAKS = 1000;
-  // Tombol cepat pilih kelas (hanya laporan siswa yang dimuat untuk semua kelas)
-  const daftarKelas = (m.jenis === 'murid' && !m.kelas) ? lapDaftarKelasData() : [];
-  const chipKelasHtml = daftarKelas.length > 1 ? `
-    <div class="d-flex flex-wrap align-items-center gap-1 mb-3 no-print">
-      <span class="small text-muted me-1"><i class="bi bi-funnel"></i> Kelas:</span>
-      <button type="button" class="jd-day ${!kelas ? 'active' : ''}" onclick="lapPilihKelas('')">Semua</button>
-      ${daftarKelas.map(k => `<button type="button" class="jd-day ${kelas === k ? 'active' : ''}" onclick="lapPilihKelas('${esc(k)}')">${esc(k)}</button>`).join('')}
-    </div>` : '';
-  const perKelasHtml = perKelas.length ? `
-    <h6 class="mt-1 mb-2">Rekap per kelas <span class="text-muted small">(${perKelas.length} kelas · klik nama kelas untuk menyaring)</span></h6>
-    <div class="table-wrap mb-3"><table class="data-table" style="min-width:560px">
-      <thead><tr>${LAP_KOLOM_KELAS.map(c => `<th>${esc(c.h)}</th>`).join('')}</tr></thead>
-      <tbody>${perKelas.map(r => `<tr>${LAP_KOLOM_KELAS.map(c => c.k === 'kelas'
-        ? `<td><button class="btn btn-link btn-sm p-0 fw-semibold" onclick="lapPilihKelas('${esc(r.kelas)}')">${esc(r.kelas)}</button></td>`
-        : `<td>${esc(lapCell(r, c.k))}</td>`).join('')}</tr>`).join('')}</tbody>
-    </table></div>` : '';
-  const rekapHtml = m.periode !== 'harian' ? `
-    <h6 class="mt-3 mb-2">Rekap per ${m.jenis === 'murid' ? 'siswa' : 'guru'} <span class="text-muted small">(${rekap.length})</span></h6>
-    <div class="table-wrap mb-3"><table class="data-table" style="min-width:620px">
-      <thead><tr><th>No</th>${kolR.map(c => `<th>${esc(c.h)}</th>`).join('')}</tr></thead>
-      <tbody>${rekap.length ? rekap.map((r, i) => `<tr><td>${i + 1}</td>${kolR.map(c => `<td>${esc(lapCell(r, c.k))}</td>`).join('')}</tr>`).join('')
-        : `<tr><td colspan="${kolR.length + 1}" class="text-center text-muted py-3">Tidak ada data.</td></tr>`}</tbody>
-      ${rekap.length ? `<tfoot><tr class="fw-bold" style="background:var(--bg-card-hover)"><td></td>${lapBarisTotal(kolR, rekap, d.ringkasan.hariEfektif).map(v => `<td>${esc(v)}</td>`).join('')}</tr></tfoot>` : ''}
-    </table></div>` : '';
-  const detailCell = (r, c) => {
-    if (c.k === 'status') return statusChipHtml(r.status);
-    if (c.k === 'tanggal') return esc(fmtTgl(r.tanggal));
-    if (c.k === 'lampiran') return r.absensiId && bisaLampiran
-      ? `<button class="btn btn-link btn-sm p-0" onclick="bukaLampiranGuru('${esc(r.absensiId)}')"><i class="bi bi-paperclip"></i> Lihat</button>`
-      : (r.lampiran ? 'Ada' : '<span class="text-muted">-</span>');
-    return esc(lapCell(r, c.k));
-  };
+  const detailTerbuka = LapState.detailGuru === true;
+  // Render baris tanggal hanya jika detail dibuka, bukan sekadar disembunyikan lewat CSS.
+  let detailHtml = '';
+  if (detailTerbuka) {
+    const bisaLampiran = bolehLihatSemuaLampiran(), TAMPIL_MAKS = 1000;
+    const detailCell = (r, c) => {
+      if (c.k === 'status') return statusChipHtml(r.status);
+      if (c.k === 'tanggal') return esc(fmtTgl(r.tanggal));
+      if (c.k === 'lampiran') return r.absensiId && bisaLampiran
+        ? `<button class="btn btn-link btn-sm p-0" onclick="bukaLampiranGuru('${esc(r.absensiId)}')"><i class="bi bi-paperclip"></i> Lihat</button>`
+        : (r.lampiran ? 'Ada' : '<span class="text-muted">-</span>');
+      return esc(lapCell(r, c.k));
+    };
+    detailHtml = `
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h6 class="mb-0">Detail Kehadiran <span class="text-muted small">(${rows.length} baris)</span></h6>
+        <div class="form-check no-print mb-0">
+          <input class="form-check-input" type="checkbox" id="lapSertakanHadir" ${m.sertakanHadir ? 'checked' : ''} onchange="lapGantiSertakanHadirGuru(this.checked)">
+          <label class="form-check-label small" for="lapSertakanHadir">Sertakan baris Hadir</label>
+        </div>
+      </div>
+      ${!m.sertakanHadir ? '<div class="small text-muted mb-2">Centang Sertakan baris Hadir untuk memuat catatan Hadir juga.</div>' : ''}
+      ${d.terpotong ? '<div class="alert alert-warning py-2 small">Data detail dibatasi 6.000 baris pertama sebelum filter status. Rekap tetap lengkap — persempit periode atau nonaktifkan Sertakan baris Hadir.</div>' : ''}
+      <div class="table-wrap"><table class="data-table" style="min-width:680px">
+        <thead><tr><th>No</th>${kolD.map(c => `<th>${esc(c.h)}</th>`).join('')}</tr></thead>
+        <tbody>${rows.length ? rows.slice(0, TAMPIL_MAKS).map((r, i) => `<tr><td>${i + 1}</td>${kolD.map(c => `<td>${detailCell(r, c)}</td>`).join('')}</tr>`).join('')
+          : `<tr><td colspan="${kolD.length + 1}" class="text-center text-muted py-4">Tidak ada detail yang sesuai.</td></tr>`}</tbody>
+      </table></div>
+      ${rows.length > TAMPIL_MAKS ? `<div class="small text-muted mt-2">Layar menampilkan ${TAMPIL_MAKS} dari ${rows.length} baris yang dimuat. Excel/PDF menyertakan semua baris yang dimuat.</div>` : ''}`;
+  }
   box.innerHTML = `
     <div class="card-panel">
-      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div><h6 class="mb-1">${esc(lapJudul(d))}</h6>
-          <div class="text-secondary small">${esc(m.label)} · ${m.jenis === 'murid' ? (kelas ? '<b>Kelas ' + esc(kelas) + '</b>' : 'Semua kelas') + ' · ' : ''}${s.hariEfektif} hari efektif</div></div>
+          <div class="text-secondary small">${esc(m.label)} · ${s.hariEfektif} hari efektif</div></div>
         <div class="d-flex flex-wrap gap-2">
           <span class="chip-status chip-hadir"><span class="dot-lead"></span>Hadir ${s.hadir}</span>
           <span class="chip-status chip-terlambat"><span class="dot-lead"></span>Terlambat ${s.terlambat}</span>
           <span class="chip-status chip-sakit"><span class="dot-lead"></span>Sakit ${s.sakit}</span>
           <span class="chip-status chip-izin"><span class="dot-lead"></span>Izin ${s.izin}</span>
-          <span class="chip-status chip-alpa"><span class="dot-lead"></span>${alpa} ${s.alpa}</span>
-          <span class="chip-status chip-netral">${s.jumlahOrang} ${m.jenis === 'murid' ? 'siswa' : 'guru'} · ${s.persenHadir}% hadir</span>
+          <span class="chip-status chip-alpa"><span class="dot-lead"></span>Tanpa Keterangan ${s.alpa}</span>
         </div>
       </div>
-      ${d.terpotong ? `<div class="alert alert-warning py-2 small">Data sangat banyak: tabel detail dibatasi 6.000 baris pertama. Rekap tetap lengkap — persempit periode/kelas atau matikan "Tampilkan juga yang hadir" untuk detail penuh.</div>` : ''}
-      ${filter === 'Hadir' && !m.sertakanHadir ? `<div class="alert alert-info py-2 small">Centang <b>Tampilkan juga yang hadir</b> lalu klik Tampilkan agar baris Hadir muncul di tabel detail.</div>` : ''}
-      ${chipKelasHtml}
-      ${perKelasHtml}
-      ${rekapHtml}
-      <h6 class="mb-2">Detail <span class="text-muted small">(${rows.length} baris)</span></h6>
-      <div class="table-wrap"><table class="data-table" style="min-width:680px">
-        <thead><tr><th>No</th>${kolD.map(c => `<th>${esc(c.h)}</th>`).join('')}</tr></thead>
-        <tbody>${rows.length ? rows.slice(0, TAMPIL_MAKS).map((r, i) => `<tr><td>${i + 1}</td>${kolD.map(c => `<td>${detailCell(r, c)}</td>`).join('')}</tr>`).join('')
-          : `<tr><td colspan="${kolD.length + 1}" class="text-center text-muted py-4">Tidak ada data pada periode ini.</td></tr>`}</tbody>
+      <h6 class="mb-2">Rekap Kehadiran Per Guru <span class="text-muted small">(${rekap.length} guru)</span></h6>
+      ${filter ? `<div class="text-muted small mb-2">${esc(lapFilterGuruTeks(filter))} · total dihitung dari guru yang ditampilkan.</div>` : ''}
+      <div class="table-wrap"><table class="data-table" style="min-width:720px">
+        <thead><tr><th>No</th>${kolR.map(c => `<th class="${['nama','info'].includes(c.k) ? '' : 'text-center'}">${esc(c.h)}</th>`).join('')}</tr></thead>
+        <tbody>${rekap.length ? rekap.map((r, i) => `<tr><td>${i + 1}</td>${kolR.map(c => `<td class="${['nama','info'].includes(c.k) ? (c.k === 'nama' ? 'fw-semibold' : '') : 'text-center'}">${esc(lapCell(r, c.k))}</td>`).join('')}</tr>`).join('')
+          : `<tr><td colspan="${kolR.length + 1}" class="text-center text-muted py-3">Tidak ada guru yang sesuai.</td></tr>`}</tbody>
+        <tfoot><tr class="fw-bold" style="background:var(--bg-card-hover)"><td></td>${lapBarisTotal(kolR, rekap, d.ringkasan.hariEfektif).map((v,i) => `<td class="${i > 1 ? 'text-center' : ''}">${esc(v)}</td>`).join('')}</tr></tfoot>
       </table></div>
-      ${rows.length > TAMPIL_MAKS ? `<div class="small text-muted mt-2">Layar menampilkan ${TAMPIL_MAKS} dari ${rows.length} baris — file Excel/PDF memuat seluruhnya.</div>` : ''}
-      <div class="small text-muted mt-2">Dicetak oleh ${esc(m.dicetakOleh)} · ${esc(m.dicetakPada)} WIB${m.otomatis ? ' · termasuk hitungan otomatis ' + alpa + ' untuk yang tidak tercatat pada hari sekolah aktif' : ''}.</div>
+      <div class="d-flex flex-wrap align-items-center gap-2 mt-3 no-print">
+        <button class="btn btn-ghost btn-sm" type="button" id="lapToggleDetailGuru" aria-expanded="${detailTerbuka}" aria-controls="lapDetailGuru" onclick="lapToggleDetailGuru()">
+          <i class="bi bi-chevron-${detailTerbuka ? 'up' : 'down'}"></i> ${detailTerbuka ? 'Sembunyikan Detail' : 'Tampilkan Detail'}
+        </button>
+        <span class="small text-muted">Excel/PDF: ${detailTerbuka ? 'rekap dan detail' : 'rekap saja'}</span>
+      </div>
+      <div id="lapDetailGuru" ${detailTerbuka ? 'class="mt-3"' : 'hidden'}>${detailHtml}</div>
+      <div class="small text-muted mt-2">Dicetak oleh ${esc(m.dicetakOleh)} · ${esc(m.dicetakPada)} WIB${m.otomatis ? ' · termasuk hitungan otomatis Tanpa Keterangan pada hari sekolah aktif' : ''}.</div>
     </div>`;
 }
 
@@ -3252,7 +3290,8 @@ async function unduhLaporanExcel() {
   const d = LapState.data;
   if (!d) return showToast('Laporan', 'Tampilkan laporan terlebih dahulu.', 'warning');
   if (!(await excelReady())) return;
-  const { rows, rekap, kelas, ringkas: s, perKelas } = lapFilter();
+  if (LapState.data !== d) return showToast('Laporan', 'Laporan berubah. Silakan unduh kembali.', 'warning');
+  const { rows, rekap, kelas, ringkas: s, filter } = lapFilter();
   const m = d.meta, alpa = lapAlpaLabel(m.jenis);
   const kolD = lapKolomDetail(m.jenis), kolR = lapKolomRekap(m.jenis);
   if (m.jenis === 'murid') {
@@ -3266,37 +3305,23 @@ async function unduhLaporanExcel() {
     XLSX.writeFile(wbS,lapNamaFile(d,'xlsx')); showToast('Excel','Rekap kehadiran siswa berhasil diunduh.','success'); return;
   }
   const kop = [[String(m.sekolah).toUpperCase()], [m.alamat || ''], [lapJudul(d)],
-    ['Periode: ' + m.label + (m.jenis === 'murid' ? ' | ' + (kelas ? 'Kelas: ' + kelas : 'Semua kelas') : '')],
-    ['Dicetak oleh: ' + m.dicetakOleh + ' | ' + m.dicetakPada + ' WIB'], []];
-  const merge = lebar => kop.slice(0, 5).map((_, i) => ({ s: { r: i, c: 0 }, e: { r: i, c: lebar } }));
-
-  const aoaDetail = kop.concat([['No'].concat(kolD.map(c => c.h))],
-    rows.map((r, i) => [i + 1].concat(kolD.map(c => c.k === 'tanggal' ? fmtTgl(r.tanggal) : lapCell(r, c.k)))));
-  const wsD = XLSX.utils.aoa_to_sheet(aoaDetail);
-  wsD['!cols'] = [{ wch: 5 }].concat(kolD.map(c => ({ wch: c.w })));
-  wsD['!merges'] = merge(kolD.length);
-
-  const aoaRekap = kop.concat([['RINGKASAN'], ['Hadir', s.hadir], ['Terlambat', s.terlambat], ['Sakit', s.sakit], ['Izin', s.izin], [alpa, s.alpa],
-    [m.jenis === 'murid' ? 'Jumlah siswa' : 'Jumlah guru', s.jumlahOrang], ['Hari efektif', s.hariEfektif], ['Persentase kehadiran', s.persenHadir + '%'], []]);
-  if (m.periode !== 'harian') {
-    aoaRekap.push(['No'].concat(kolR.map(c => c.h)));
-    rekap.forEach((r, i) => aoaRekap.push([i + 1].concat(kolR.map(c => LAP_KOLOM_TEKS.indexOf(c.k) !== -1 ? lapCell(r, c.k) : r[c.k]))));
-    if (rekap.length) aoaRekap.push([''].concat(lapBarisTotal(kolR, rekap, d.ringkasan.hariEfektif)));
-  }
-  const wsR = XLSX.utils.aoa_to_sheet(aoaRekap);
-  wsR['!cols'] = [{ wch: 22 }].concat(kolR.map(c => ({ wch: c.w })));
-  wsR['!merges'] = merge(kolR.length);
-
+    ['Periode: ' + m.label + ' | ' + s.hariEfektif + ' hari efektif'],
+    ['Dicetak oleh: ' + m.dicetakOleh + ' | ' + m.dicetakPada + ' WIB']];
+  if (lapFilterGuruTeks(filter)) kop.push([lapFilterGuruTeks(filter)]);
+  const buatSheet = (kopSheet, kolom, isi) => {
+    const ws = XLSX.utils.aoa_to_sheet(kopSheet.concat([[], ['No'].concat(kolom.map(c => c.h))], isi));
+    ws['!cols'] = [{ wch: 5 }].concat(kolom.map(c => ({ wch: c.w })));
+    ws['!merges'] = kopSheet.map((_, i) => ({ s: { r: i, c: 0 }, e: { r: i, c: kolom.length } }));
+    return ws;
+  };
+  const isiRekap = rekap.map((r, i) => [i + 1].concat(kolR.map(c => LAP_KOLOM_TEKS.includes(c.k) ? lapCell(r, c.k) : r[c.k])));
+  isiRekap.push([''].concat(lapBarisTotal(kolR, rekap, d.ringkasan.hariEfektif)));
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, wsR, m.periode === 'harian' ? 'Ringkasan' : 'Rekap');
-  if (perKelas.length) {
-    const aoaK = kop.concat([LAP_KOLOM_KELAS.map(c => c.h)], perKelas.map(r => LAP_KOLOM_KELAS.map(c => (c.k === 'kelas' || c.k === 'persenTxt') ? lapCell(r, c.k) : r[c.k])));
-    const wsK = XLSX.utils.aoa_to_sheet(aoaK);
-    wsK['!cols'] = LAP_KOLOM_KELAS.map(c => ({ wch: c.k === 'kelas' ? 14 : 11 }));
-    wsK['!merges'] = merge(LAP_KOLOM_KELAS.length - 1);
-    XLSX.utils.book_append_sheet(wb, wsK, 'Per Kelas');
+  XLSX.utils.book_append_sheet(wb, buatSheet(kop, kolR, isiRekap), 'Rekap Per Guru');
+  if (LapState.detailGuru) {
+    const isiDetail = rows.map((r, i) => [i + 1].concat(kolD.map(c => c.k === 'tanggal' ? fmtTgl(r.tanggal) : lapCell(r, c.k))));
+    XLSX.utils.book_append_sheet(wb, buatSheet(kop.concat([[lapKeteranganDetailGuru(d)]]), kolD, isiDetail), 'Detail');
   }
-  XLSX.utils.book_append_sheet(wb, wsD, 'Detail');
   XLSX.writeFile(wb, lapNamaFile(d, 'xlsx'));
   showToast('Excel', 'Laporan berhasil diunduh.', 'success');
 }
@@ -3307,7 +3332,8 @@ async function unduhLaporanPdf() {
   if (!d) return showToast('Laporan', 'Tampilkan laporan terlebih dahulu.', 'warning');
   try { await pastikanPustakaPdf(); }
   catch (e) { return showToast('PDF', 'Pustaka PDF gagal dimuat. Periksa koneksi internet lalu coba lagi.', 'danger'); }
-  const { rows, rekap, kelas, ringkas, perKelas } = lapFilter();
+  if (LapState.data !== d) return showToast('Laporan', 'Laporan berubah. Silakan unduh kembali.', 'warning');
+  const { rows, rekap, kelas, ringkas, filter } = lapFilter();
   const m = d.meta;
   const kolD = lapKolomDetail(m.jenis), kolR = lapKolomRekap(m.jenis);
   if (m.jenis === 'murid') {
@@ -3336,48 +3362,50 @@ async function unduhLaporanPdf() {
   doc.setLineWidth(0.5); doc.line(14, 21, W - 14, 21);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(lapJudul(d), W / 2, 28, { align: 'center' });
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
-  doc.text('Periode: ' + m.label + (m.jenis === 'murid' ? '  |  ' + (kelas ? 'Kelas: ' + kelas : 'Semua kelas') : ''), W / 2, 33, { align: 'center' });
+  doc.text('Periode: ' + m.label + ' | ' + ringkas.hariEfektif + ' hari efektif', W / 2, 33, { align: 'center' });
   doc.text(lapRingkasTeks(d, ringkas), W / 2, 38, { align: 'center' });
 
   const warna = { Hadir: [4, 120, 87], Terlambat: [180, 83, 9], Sakit: [29, 78, 216], Izin: [67, 56, 202], Alpa: [185, 28, 28], 'Tanpa Keterangan': [185, 28, 28] };
   let y = 43;
-  if (perKelas.length) {
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Rekap per kelas', 14, y + 2);
-    doc.autoTable({
-      startY: y + 4, margin: { left: 14, right: 14 }, styles: { fontSize: 8, cellPadding: 1.6 },
-      headStyles: { fillColor: [30, 94, 255] }, alternateRowStyles: { fillColor: [245, 247, 250] },
-      head: [LAP_KOLOM_KELAS.map(c => c.h)],
-      body: perKelas.map(r => LAP_KOLOM_KELAS.map(c => lapCell(r, c.k)))
-    });
-    y = doc.lastAutoTable.finalY + 8;
+  if (filter) {
+    doc.text(lapFilterGuruTeks(filter), 14, y);
+    y += 5;
   }
-  if (m.periode !== 'harian' && rekap.length) {
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Rekap per ' + (m.jenis === 'murid' ? 'siswa' : 'guru'), 14, y + 2);
-    doc.autoTable({
-      startY: y + 4, margin: { left: 14, right: 14 }, styles: { fontSize: 8, cellPadding: 1.6 },
-      headStyles: { fillColor: [30, 94, 255] }, alternateRowStyles: { fillColor: [245, 247, 250] },
-      head: [['No'].concat(kolR.map(c => c.h))],
-      body: rekap.map((r, i) => [i + 1].concat(kolR.map(c => lapCell(r, c.k)))),
-      foot: [[''].concat(lapBarisTotal(kolR, rekap, d.ringkasan.hariEfektif))], footStyles: { fillColor: [226, 232, 240], textColor: [15, 23, 42], fontStyle: 'bold' }
-    });
-    y = doc.lastAutoTable.finalY + 8;
-  }
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Detail (' + rows.length + ' baris)', 14, y + 2);
-  if (!rows.length) {
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text('Tidak ada data pada periode ini.', 14, y + 9);
-  } else {
-    const idxStatus = kolD.findIndex(c => c.k === 'status') + 1;
-    doc.autoTable({
-      startY: y + 4, margin: { left: 14, right: 14, bottom: 14 }, styles: { fontSize: 8, cellPadding: 1.6 },
-      headStyles: { fillColor: [30, 94, 255] }, alternateRowStyles: { fillColor: [245, 247, 250] },
-      head: [['No'].concat(kolD.map(c => c.h))],
-      body: rows.map((r, i) => [i + 1].concat(kolD.map(c => c.k === 'tanggal' ? fmtTgl(r.tanggal) : lapCell(r, c.k)))),
-      didParseCell: h => {
-        if (h.section === 'body' && h.column.index === idxStatus && warna[h.cell.raw]) {
-          h.cell.styles.textColor = warna[h.cell.raw]; h.cell.styles.fontStyle = 'bold';
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Rekap per guru', 14, y + 2);
+  doc.autoTable({
+    startY: y + 4, margin: { left: 14, right: 14, bottom: 14 }, styles: { fontSize: 8, cellPadding: 1.6 },
+    headStyles: { fillColor: [30, 94, 255] }, alternateRowStyles: { fillColor: [245, 247, 250] },
+    head: [['No'].concat(kolR.map(c => c.h))],
+    body: rekap.map((r, i) => [i + 1].concat(kolR.map(c => lapCell(r, c.k)))),
+    foot: [[''].concat(lapBarisTotal(kolR, rekap, d.ringkasan.hariEfektif))],
+    footStyles: { fillColor: [226, 232, 240], textColor: [15, 23, 42], fontStyle: 'bold' }
+  });
+  if (LapState.detailGuru) {
+    // Start detail on a new page so its heading and notes cannot overlap recap/footer.
+    doc.addPage();
+    y = 16;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+    doc.text('Detail Kehadiran Guru (' + rows.length + ' baris)', 14, y);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    const catatan = doc.splitTextToSize(lapKeteranganDetailGuru(d), W - 28);
+    doc.text(catatan, 14, y + 6);
+    y += 12 + catatan.length * 4;
+    if (!rows.length) {
+      doc.text('Tidak ada detail yang sesuai.', 14, y);
+    } else {
+      const idxStatus = kolD.findIndex(c => c.k === 'status') + 1;
+      doc.autoTable({
+        startY: y, margin: { left: 14, right: 14, bottom: 14 }, styles: { fontSize: 8, cellPadding: 1.6 },
+        headStyles: { fillColor: [30, 94, 255] }, alternateRowStyles: { fillColor: [245, 247, 250] },
+        head: [['No'].concat(kolD.map(c => c.h))],
+        body: rows.map((r, i) => [i + 1].concat(kolD.map(c => c.k === 'tanggal' ? fmtTgl(r.tanggal) : lapCell(r, c.k)))),
+        didParseCell: h => {
+          if (h.section === 'body' && h.column.index === idxStatus && warna[h.cell.raw]) {
+            h.cell.styles.textColor = warna[h.cell.raw]; h.cell.styles.fontStyle = 'bold';
+          }
         }
-      }
-    });
+      });
+    }
   }
   const n = doc.getNumberOfPages();
   for (let i = 1; i <= n; i++) {
