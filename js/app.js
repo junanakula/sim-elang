@@ -615,13 +615,16 @@ async function renderDashboard() {
       return;
     }
     AppState.dashboardData = d;
+    // Nilai default tetap aktif untuk respons backend yang lebih lama.
+    const jurnalAktif = d.jurnal_pembelajaran_aktif !== false;
+    const insights = (d.insights || []).filter(i => jurnalAktif || !/\bjurnal\b/i.test(String(i)));
     const aksi = AppState.menu.includes('laporan') ? `<button class="btn dash-primary-action" onclick="navigateTo('laporan')"><i class="bi bi-file-earmark-bar-graph"></i> Laporan kehadiran</button>` : '';
     container.innerHTML = `
-      ${dashHeaderV51('Ringkasan sekolah hari ini',d.jurnal_pembelajaran_aktif===false?'Kehadiran dan aktivitas sekolah.':'Kehadiran, jurnal pembelajaran, dan aktivitas sekolah.', 'dashboard',aksi)}
-      <section class="dash-kpi-grid" aria-label="Statistik sekolah hari ini">
+      ${dashHeaderV51('Ringkasan sekolah hari ini',jurnalAktif?'Kehadiran, jurnal pembelajaran, dan aktivitas sekolah.':'Kehadiran dan aktivitas sekolah.', 'dashboard',aksi)}
+      <section class="dash-kpi-grid${jurnalAktif ? '' : ' dash-kpi-grid--three'}" aria-label="Statistik sekolah hari ini">
         ${dashAttendanceCardV51('Kehadiran guru','bi-person-video3',d.guru,'guru')}
         ${dashAttendanceCardV51('Kehadiran siswa','bi-people',d.murid,'murid')}
-        ${d.jurnal_pembelajaran_aktif===false?dashSimpleKpiV51({label:'Jurnal pembelajaran',icon:'bi-journal-x',kind:'jurnal',value:'—',detail:'Dinonaktifkan oleh Admin'}):dashSimpleKpiV51({label:'Kelengkapan jurnal',icon:'bi-journal-check',kind:'jurnal',value:dashPercentV51(d.jurnal.persen),detail:`${dashNumberV51(d.jurnal.terisi)} dari ${dashNumberV51(d.jurnal.total)} sesi terisi`,meter:d.jurnal.persen})}
+        ${jurnalAktif ? dashSimpleKpiV51({label:'Kelengkapan jurnal',icon:'bi-journal-check',kind:'jurnal',value:dashPercentV51(d.jurnal.persen),detail:`${dashNumberV51(d.jurnal.terisi)} dari ${dashNumberV51(d.jurnal.total)} sesi terisi`,meter:d.jurnal.persen}) : ''}
         <article class="kpi-card dash-kpi dash-kpi-total">
           ${dashKpiHeaderV51('bi-buildings','Warga sekolah')}
           <div class="kpi-value">${dashNumberV51(Number(d.guru.total)+Number(d.murid.total))}</div>
@@ -652,7 +655,7 @@ async function renderDashboard() {
       <div id="jdMount"></div>
       <div class="card-panel dash-summary">
         <div class="panel-header dash-panel-heading"><h6><i class="bi bi-lightbulb" aria-hidden="true"></i> Ringkasan otomatis</h6></div>
-        ${(d.insights || []).length ? `<ul class="dash-insight-list">${d.insights.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '<p class="text-muted small mb-0">Belum ada ringkasan untuk hari ini.</p>'}
+        ${insights.length ? `<ul class="dash-insight-list">${insights.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '<p class="text-muted small mb-0">Belum ada ringkasan untuk hari ini.</p>'}
       </div>
     `;
     drawGuruDetail();

@@ -139,6 +139,8 @@
   display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:stretch;
   gap:1rem; margin-bottom:1.1rem;
 }
+/* Jurnal nonaktif: tiga kolom di desktop, kartu terakhir penuh pada grid 2 kolom. */
+.glassy-dashboard .dash-kpi-grid--three { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .glassy-dashboard #app-container .dash-kpi { padding:1.05rem 1rem; position:relative; display:flex; flex-direction:column; --kpi-ink:var(--glass-blue); --kpi-tint:#dfeaff; --kpi-meter:#517bcf; }
 .glassy-dashboard #app-container .dash-kpi-murid { --kpi-ink:#137966; --kpi-tint:#d9f2e9; --kpi-meter:#1b9d82; }
 .glassy-dashboard #app-container .dash-kpi-jurnal { --kpi-ink:#795724; --kpi-tint:#f5ead4; --kpi-meter:#c8913d; }
@@ -238,6 +240,7 @@
 
 @media (max-width: 1260px) {
   .glassy-dashboard .dash-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .glassy-dashboard .dash-kpi-grid--three > .dash-kpi-total { grid-column:1/-1; }
   .glassy-dashboard .dash-rank-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .glassy-dashboard .dash-rank-grid > :last-child:nth-child(odd) { grid-column:1/-1; }
 }
