@@ -391,3 +391,5 @@ table.manual-table tr.row-hadir td { background:var(--status-hadir-bg); }
 table.piket-checklist tr.row-tidak-piket td { background: var(--status-alpa-bg); }
 .piket-checklist .chk-status { min-width: 1.25rem; min-height: 1.25rem; }
 .piket-checklist .chk-status:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+
+table.piket-checklist tr.row-izin-piket td { background: var(--status-izin-bg); }

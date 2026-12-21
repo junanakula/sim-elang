@@ -19,9 +19,10 @@
 
   
 
-  <link rel="stylesheet" href="css/style.css?v=5.3">
+  <link rel="stylesheet" href="css/style.css?v=5.4">
   <link rel="stylesheet" href="css/dashboard-glass.css?v=5.1">
   <link rel="stylesheet" href="css/pwa.css?v=5.2">
+  <link rel="stylesheet" href="css/login-glass.css?v=5.4">
 </head>
 <body>
 
@@ -32,34 +33,49 @@
   </div>
 
   <!-- ============ HALAMAN LOGIN ============ -->
-  <div id="loginScreen" class="login-screen" style="display:none;">
-    <div class="login-card">
-      <div class="login-brand">
-        <div class="login-logo"><i class="bi bi-mortarboard-fill"></i></div>
-        <h1 id="loginSchoolName">ELANG</h1>
-        <p>Evaluasi, Laporan, Aktivitas Nilai,  Guru dan Siswa</p>
-      </div>
-      <form id="loginForm" onsubmit="handleLogin(event)">
-        <div class="mb-3">
-          <label class="form-label">NIS / NIP / Username</label>
-          <input type="text" class="form-control" id="loginUsername" required autocomplete="username">
+  <div id="loginScreen" class="login-screen login-liquid" style="display:none;">
+    <div class="login-liquid-layout">
+      <section class="login-identity" aria-label="Identitas aplikasi">
+        <div class="login-mark">
+          <div class="login-logo"><img src="icons/icon-192.png?v=5.3" alt="Logo ELANG" width="72" height="72"></div>
+          <span class="login-mark-name">ELANG</span>
         </div>
-        <div class="mb-3">
-          <label class="form-label">Password</label>
-          <div class="input-group">
-            <input type="password" class="form-control" id="loginPassword" required autocomplete="current-password">
-            <button type="button" class="btn btn-outline-secondary" onclick="togglePasswordVisibility()"><i class="bi bi-eye" id="pwToggleIcon"></i></button>
+        <div class="login-identity-copy">
+          <h1>Evaluasi dan<br class="login-wide-break"> Laporan Aktivitas<br class="login-wide-break"> Guru &amp; Siswa</h1>
+          <div class="login-school" id="loginSchoolName">SIMGURU</div>
+        </div>
+      </section>
+      <section class="login-card login-glass-card" aria-labelledby="loginTitle">
+        <div class="login-brand">
+          <h2 id="loginTitle">Masuk</h2>
+          <p>Silakan masuk menggunakan akun Anda.</p>
+        </div>
+        <form id="loginForm" onsubmit="handleLogin(event)">
+          <div class="login-field">
+            <label class="form-label" for="loginUsername">NIS / NIP / Username</label>
+            <div class="login-input-shell">
+              <i class="bi bi-person" aria-hidden="true"></i>
+              <input type="text" class="form-control" id="loginUsername" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Masukkan username">
+            </div>
           </div>
-        </div>
-        <div id="loginError" class="alert alert-danger py-2 small" style="display:none;"></div>
-        <button type="submit" class="btn btn-primary w-100" id="loginSubmitBtn">
-          <span class="btn-label">Masuk</span>
+          <div class="login-field">
+            <label class="form-label" for="loginPassword">Password</label>
+            <div class="login-input-shell">
+              <i class="bi bi-lock" aria-hidden="true"></i>
+              <input type="password" class="form-control" id="loginPassword" required autocomplete="current-password" placeholder="Masukkan password">
+              <button type="button" class="login-password-toggle" onclick="togglePasswordVisibility()" aria-label="Tampilkan password" title="Tampilkan password"><i class="bi bi-eye" id="pwToggleIcon" aria-hidden="true"></i></button>
+            </div>
+          </div>
+          <div id="loginError" class="alert alert-danger py-2 small" role="alert" style="display:none;"></div>
+          <button type="submit" class="btn btn-primary w-100 login-submit" id="loginSubmitBtn">
+            <span class="btn-label">Masuk</span><i class="bi bi-arrow-right" aria-hidden="true"></i>
+          </button>
+        </form>
+        <button type="button" class="pwa-install pwa-install-login" data-pwa-install hidden>
+          <i class="bi bi-download" aria-hidden="true"></i> Pasang aplikasi
         </button>
-      </form>
-      <button type="button" class="pwa-install pwa-install-login" data-pwa-install hidden>
-        <i class="bi bi-download" aria-hidden="true"></i> Pasang aplikasi
-      </button>
-      <p class="login-footnote">ELANG · Created by PURNOMO SIDIK</p>
+        <p class="login-footnote">ELANG · Created by PURNOMO SIDIK</p>
+      </section>
     </div>
   </div>
 
@@ -87,7 +103,7 @@
         <div class="app-logo"><i class="bi bi-mortarboard-fill"></i></div>
         <div>
           <h6 id="appTitleSidebar">SIMGURU</h6>
-          <span class="app-version">v5.3</span>
+          <span class="app-version">v5.4</span>
         </div>
       </div>
       <ul id="sidebarNav" class="sidebar-nav"><!-- Diisi dinamis --></ul>
@@ -205,7 +221,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
   <script defer src="js/config.js"></script>
-  <script defer src="js/app.js?v=5.3"></script>
+  <script defer src="js/app.js?v=5.4"></script>
   <script defer src="js/pwa.js?v=5.2"></script>
 </body>
 </html>

@@ -1,0 +1,227 @@
+/* ELANG V5.4 — Liquid Glass login; scoped to the unauthenticated screen.
+ * Deliberate contrast, optical edge highlights, a matte fallback and responsive layout.
+ */
+.login-liquid {
+  --login-ink: #f4f8ff;
+  --login-muted: #c0d2e4;
+  --login-edge: rgba(205,233,255,.25);
+  --login-accent: #a6edf4;
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100dvh;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: clamp(24px, 5vw, 76px);
+  color: var(--login-ink);
+  color-scheme: dark;
+  background:
+    radial-gradient(ellipse at 10% 12%, #1f5a79 0%, transparent 48%),
+    radial-gradient(ellipse at 89% 80%, #1a4560 0%, transparent 48%),
+    linear-gradient(123deg, #0d2038 2%, #102e47 48%, #0b1c31 100%);
+}
+/* Restrained, noninteractive refracted-light geometry; no decorative copy. */
+.login-liquid::before,
+.login-liquid::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.login-liquid::before {
+  width: min(78vw, 1050px);
+  aspect-ratio: 1;
+  top: -58%;
+  right: -25%;
+  border-radius: 44% 56% 58% 42% / 48% 49% 51% 52%;
+  transform: rotate(-30deg);
+  background: linear-gradient(145deg, rgba(214,249,255,.22), rgba(78,169,204,.09) 39%, rgba(255,255,255,.015) 75%);
+  border: 1px solid rgba(203,240,255,.26);
+  box-shadow: inset 0 1px 18px rgba(234,252,255,.17), 0 28px 120px rgba(3,18,35,.28);
+}
+.login-liquid::after {
+  width: min(82vw, 1110px);
+  aspect-ratio: 1.35;
+  bottom: -65%;
+  left: -21%;
+  border-radius: 58% 42% 45% 55% / 46% 61% 39% 54%;
+  transform: rotate(-13deg);
+  background: linear-gradient(142deg, rgba(46,146,181,.14), rgba(129,225,235,.25) 48%, rgba(11,42,59,.05));
+  border: 1px solid rgba(180,232,243,.17);
+  box-shadow: inset 0 2px 14px rgba(211,246,252,.14), 0 -18px 120px rgba(10,20,36,.18);
+}
+.login-liquid-layout {
+  width: min(100%, 1050px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 430px);
+  align-items: center;
+  gap: clamp(36px, 7vw, 98px);
+  position: relative;
+}
+.login-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 42px;
+  padding: 12px 0;
+}
+.login-mark { display: flex; align-items: center; gap: 15px; }
+.login-liquid .login-logo {
+  width: 68px; height: 68px; flex: 0 0 68px;
+  margin: 0; padding: 0;
+  border-radius: 20px;
+  border: 1px solid rgba(220,248,255,.31);
+  background: #183b55; overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 12px 28px rgba(1,17,32,.28);
+}
+.login-liquid .login-logo.has-img { background: #f8fbff; padding: 5px; }
+.login-liquid .login-logo img { width: 100%; height: 100%; object-fit: contain; }
+.login-mark-name {
+  font-family: var(--font-display, "Plus Jakarta Sans", sans-serif);
+  font-weight: 800; font-size: 1.4rem; letter-spacing: .14em;
+  color: #ecf7ff;
+}
+.login-identity h1 {
+  font-family: var(--font-display, "Plus Jakarta Sans", sans-serif);
+  color: #f3f8fc;
+  font-size: clamp(2.4rem, 4.2vw, 4rem);
+  font-weight: 700;
+  line-height: 1.13;
+  letter-spacing: -.049em;
+  margin: 0 0 25px;
+  text-wrap: balance;
+}
+.login-school {
+  border-left: 3px solid #96deeb;
+  padding: 3px 0 3px 15px;
+  font-size: clamp(1rem, 1.5vw, 1.2rem);
+  font-weight: 600;
+  color: var(--login-muted);
+  overflow-wrap: anywhere;
+}
+.login-liquid .login-glass-card {
+  background: #1d3b54;
+  position: relative;
+  border-radius: 30px;
+  border: 1px solid var(--login-edge);
+  max-width: none;
+  padding: clamp(27px, 4vw, 43px);
+  color: var(--login-ink);
+  box-shadow:
+    0 30px 85px -25px rgba(0,12,26,.65),
+    inset 0 1px 0 rgba(238,252,255,.34),
+    inset 1px 0 0 rgba(238,252,255,.12);
+}
+@supports ((backdrop-filter: blur(24px)) or (-webkit-backdrop-filter: blur(24px))) {
+  .login-liquid .login-glass-card {
+    background: linear-gradient(140deg, rgba(222,243,255,.17), rgba(120,174,207,.10) 46%, rgba(63,112,146,.18)), rgba(12,35,54,.42);
+    -webkit-backdrop-filter: blur(28px) saturate(145%);
+    backdrop-filter: blur(28px) saturate(145%);
+  }
+}
+.login-liquid .login-glass-card::before {
+  content: "";
+  position: absolute;
+  border-radius: inherit;
+  inset: 1px;
+  pointer-events: none;
+  background: linear-gradient(132deg, rgba(255,255,255,.10), transparent 27%, transparent 73%, rgba(163,225,241,.05));
+  z-index: -1;
+}
+.login-liquid .login-brand {
+  text-align: left;
+  margin: 0 0 31px;
+}
+.login-liquid .login-brand h2 {
+  margin: 0 0 7px;
+  font-size: clamp(1.75rem, 2.8vw, 2.2rem);
+  font-weight: 800;
+  line-height: 1.18;
+  color: var(--login-ink);
+  letter-spacing: -.045em;
+}
+.login-liquid .login-brand p { margin: 0; color: var(--login-muted); font-size: .93rem; }
+.login-field { margin: 0 0 20px; }
+.login-liquid .form-label { display: block; color: #e2edf7; font-size: .83rem; margin-bottom: 8px; font-weight: 650; }
+.login-input-shell {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-height: 54px;
+  border-radius: 14px;
+  border: 1px solid rgba(205,233,255,.25);
+  background: rgba(6,24,41,.40);
+  box-shadow: inset 0 2px 3px rgba(2,13,25,.17), 0 1px 0 rgba(255,255,255,.08);
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.login-input-shell > i { flex: none; padding-left: 15px; color: #a5cadd; font-size: 1.08rem; }
+.login-input-shell:focus-within {
+  border-color: #a6edf4;
+  box-shadow: 0 0 0 3px rgba(166,237,244,.18), inset 0 2px 3px rgba(2,13,25,.17);
+}
+.login-liquid .login-input-shell .form-control {
+  flex: 1; min-width: 0; min-height: 52px;
+  border: none; border-radius: 0; background: transparent;
+  outline: none; box-shadow: none; color: #f6fcff;
+  padding: 12px 11px; font-size: 1rem;
+}
+.login-liquid .login-input-shell .form-control::placeholder { color: #9db9ce; opacity: 1; }
+.login-liquid .login-input-shell .form-control:focus { background: transparent; color: #f6fcff; outline: none; box-shadow: none; }
+.login-liquid .form-control:-webkit-autofill { -webkit-text-fill-color: #f6fcff; -webkit-box-shadow: 0 0 0 1000px #16334a inset; border-radius: 9px; }
+.login-password-toggle {
+  background: transparent; border: 0; color: #c6deed;
+  width: 47px; flex: 0 0 47px; height: 48px;
+  border-radius: 12px; font-size: 1.05rem; cursor: pointer;
+}
+.login-password-toggle:hover { color: #fff; background: rgba(255,255,255,.08); }
+.login-password-toggle:focus-visible { outline: 2px solid var(--login-accent); outline-offset: -3px; }
+.login-liquid #loginError { color: #ffe0dc; border-color: #dd8e86; background: #71383b; border-radius: 10px; }
+.login-liquid .login-submit {
+  display: flex; align-items: center; justify-content: center; position: relative; min-height: 55px;
+  border: 1px solid rgba(220,252,255,.85);
+  border-radius: 14px;
+  color: #112e44;
+  background: linear-gradient(180deg, #e4fbff 0%, #a9e9ef 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 12px 25px rgba(3,20,35,.25);
+  font-weight: 800; font-size: .95rem;
+  margin-top: 12px;
+}
+.login-liquid .login-submit > i { position: absolute; right: 16px; font-size: 1.02rem; }
+.login-liquid .login-submit:hover, .login-liquid .login-submit:focus {
+  color: #112e44; border-color: #fff; background: linear-gradient(180deg, #efffff, #c3f5f8);
+}
+.login-liquid .login-submit:focus-visible { outline: 3px solid #bceff3; outline-offset: 3px; }
+.login-liquid .login-submit:disabled { opacity: .72; }
+.login-liquid .pwa-install-login {
+  min-height: 46px; border-radius: 12px; margin-top: 12px;
+  color: #dbedf6; border: 1px solid rgba(203,232,248,.27);
+  background: rgba(11,34,53,.16);
+}
+.login-liquid .pwa-install-login:hover { color: #fff; background: rgba(212,241,251,.10); }
+.login-liquid .login-footnote {
+  padding-top: 20px; margin: 23px 0 0;
+  border-top: 1px solid rgba(204,231,248,.17);
+  font-size: .71rem; color: #b6cddd; text-align: center;
+}
+@media (max-width: 860px) {
+  .login-liquid { padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); }
+  .login-liquid-layout { width: min(100%, 465px); grid-template-columns: 1fr; gap: 24px; }
+  .login-identity { gap: 16px; padding: 0; }
+  .login-mark { gap: 11px; }
+  .login-liquid .login-logo { width: 51px; height: 51px; flex-basis: 51px; border-radius: 14px; }
+  .login-mark-name { font-size: 1.15rem; }
+  .login-identity h1 { font-size: clamp(1.65rem, 4.5vw, 2.25rem); margin: 0 0 9px; line-height: 1.18; max-width: 420px; text-wrap: initial; }
+  .login-wide-break { display: none; }
+  .login-school { font-size: .87rem; padding-left: 10px; }
+  .login-liquid .login-glass-card { border-radius: 24px; padding: 25px; }
+  .login-liquid .login-brand { margin-bottom: 23px; }
+  .login-field { margin-bottom: 16px; }
+  .login-liquid .login-footnote { margin-top: 19px; padding-top: 16px; }
+}
+@media (max-width: 375px) {
+  .login-liquid { padding-inline: 16px; }
+  .login-liquid .login-glass-card { padding: 21px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-liquid *, .login-liquid *::before, .login-liquid *::after { transition: none !important; animation: none !important; }
+}
