@@ -57,20 +57,22 @@ function callServer(fnName, args, timeoutMs) {
   args = args || [];
   const batas = timeoutMs || SERVER_TIMEOUT_MS;
   return new Promise(resolve => {
-    if (!GAS_URL || GAS_URL.indexOf('GANTI_') !== -1) {
+    if (typeof GAS_URL!=='string' || !GAS_URL || GAS_URL.indexOf('GANTI_') !== -1) {
       resolve({ success: false, data: null, message: 'GAS_URL belum diisi di js/config.js.' });
       return;
     }
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), batas);
-    fetch(GAS_URL, {
+    const ctrl = typeof AbortController==='function' ? new AbortController() : null;
+    const timeoutResult={success:false,data:null,message:'Waktu permintaan ke server habis ('+Math.round(batas/1000)+' detik). Periksa koneksi internet Anda.'};
+    // Resolusi eksplisit, bukan mengandalkan abort/fetch reject saja.
+    const timer = setTimeout(() => {resolve(timeoutResult);if(ctrl)ctrl.abort();}, batas);
+    Promise.resolve().then(()=>fetch(GAS_URL, {
       method: 'POST',
       // WAJIB text/plain agar tidak memicu CORS preflight (GAS menolak OPTIONS)
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: fnName, args: args }),
-      signal: ctrl.signal,
+      signal: ctrl ? ctrl.signal : undefined,
       redirect: 'follow'
-    })
+    }))
       .then(r => r.json())
       .then(res => {
         clearTimeout(timer);
@@ -287,6 +289,11 @@ function handleLogout() {
   renderLogoutReset();
 }
 function renderLogoutReset() {
+  // Jangan gunakan atau tampilkan cache daftar siswa setelah sesi berakhir.
+  navToken++;
+  PiketV5.request++;
+  PiketV5.roster=null;PiketV5.rosterToken=null;PiketV5.rosterTime=0;
+  PiketV5.rows=[];PiketV5.data=null;PiketV5.edits.clear();PiketV5.kelas='';PiketV5.saving=false;
   document.getElementById('appShell').style.display = 'none';
   document.getElementById('loginScreen').style.display = 'flex';
   document.getElementById('loginForm').reset();
@@ -4743,14 +4750,23 @@ const PiketStatusV5 = ['Melaksanakan','Tidak melaksanakan','Izin/Sakit'];
 function pilihanCeklisPiketV54() { return PiketV5.jenis === 'Zonasi' ? ['Piket','Tidak Piket','Izin/Sakit'] : ['Piket','Tidak Piket']; }
 function labelPiketV5(s) { return s === 'Melaksanakan' ? 'Piket' : s === 'Tidak melaksanakan' ? 'Tidak Piket' : s || 'Belum tercatat'; }
 function pilihanPiketV5(s) { return s === 'Melaksanakan' ? 'Piket' : s === 'Tidak melaksanakan' ? 'Tidak Piket' : s === 'Izin/Sakit' ? 'Izin/Sakit' : ''; }
+function teksPiketV58(v) {return String(v??'').trim();}
+function cacheDaftarPiketV58(token) {
+  return !!token&&Array.isArray(PiketV5.roster)&&PiketV5.rosterToken===token&&Date.now()-PiketV5.rosterTime<60000;
+}
+function gagalMuatPiketV58(mount,message) {
+  PiketV5.data=null;PiketV5.rows=[];PiketV5.edits=new Map();
+  mount.innerHTML=`<div class="card-panel"><div class="alert alert-warning mb-3" role="alert"><i class="bi bi-exclamation-triangle me-2"></i>${esc(message)}</div><button class="btn btn-primary btn-sm" type="button" onclick="muatPiketV5(false,true)"><i class="bi bi-arrow-clockwise"></i> Coba lagi</button></div>`;
+}
 function renderPiketSiswaV5() {
-  PiketV5.data = null; PiketV5.rows = []; PiketV5.edits = new Map(); PiketV5.saving = false; PiketV5.kelas = ''; PiketV5.roster=null; PiketV5.rosterTime=0; PiketV5.rosterToken=null;
+  PiketV5.data = null; PiketV5.rows = []; PiketV5.edits = new Map(); PiketV5.saving = false;
+  if(!cacheDaftarPiketV58(AppState.token)){PiketV5.kelas='';PiketV5.roster=null;PiketV5.rosterTime=0;PiketV5.rosterToken=null;}
   document.getElementById('app-container').innerHTML = `
     <div class="card-panel mb-3">
       <div class="panel-header d-flex flex-wrap align-items-center justify-content-between gap-2"><h6 class="mb-0"><i class="bi bi-calendar-check"></i> Absen Piket Siswa</h6><button class="btn btn-ghost btn-sm" onclick="if(!PiketV5.edits.size||confirm('Perubahan belum disimpan. Buka laporan?'))navigateTo('laporanPiketSiswa')"><i class="bi bi-file-earmark-bar-graph"></i> Laporan</button></div>
       <div class="row g-2 align-items-end"><div class="col-6 col-md-3"><label for="piketTglV5" class="form-label small">Tanggal tugas</label><input id="piketTglV5" type="date" class="form-control" value="${todayStamp()}" max="${todayStamp()}" onchange="muatPiketV5(true)"></div>
         <div class="col-6 col-md-3"><label for="piketJenisV5" class="form-label small">Jenis piket</label><select id="piketJenisV5" class="form-select" onchange="muatPiketV5(true)"><option>Zonasi</option><option>Kelas</option></select></div>
-        <div class="col-auto"><button class="btn btn-ghost" onclick="muatPiketV5(true,true)"><i class="bi bi-arrow-clockwise"></i> Muat ulang</button></div>
+        <div class="col-auto"><button class="btn btn-ghost" id="piketMuatBtnV58" onclick="muatPiketV5(true,true)"><i class="bi bi-arrow-clockwise"></i> Muat ulang</button></div>
         ${punyaPeran(['ADM','KS','WKS','BK']) ? '<div class="col-auto"><button id="piketSyncV5" class="btn btn-ghost" onclick="sinkronPiketUIV5()"><i class="bi bi-arrow-repeat"></i> Sinkron ulang poin</button></div>' : ''}</div>
     </div>
     <div id="piketKontenV5">${spinnerHtml()}</div>`;
@@ -4763,27 +4779,49 @@ async function muatPiketV5(periksaEdit=false,forceFull=false) {
   if (periksaEdit && PiketV5.edits.size && !window.confirm('Perubahan ceklis belum disimpan. Buang perubahan?')) {
     t.value=PiketV5.tanggal; j.value=PiketV5.jenis; return;
   }
-  const oldClass = document.getElementById('piketKelasV5');
-  if (oldClass) PiketV5.kelas=oldClass.value;
-  PiketV5.data=null; PiketV5.rows=[]; PiketV5.edits=new Map();
-  const nav=navToken, request=++PiketV5.request, tanggal=t.value, jenis=j.value;
-  mount.innerHTML=spinnerHtml();
-  if (!tanggal || tanggal>todayStamp()) {mount.innerHTML=emptyState('Pilih tanggal hari ini atau sebelumnya.');return;}
-  const reuse=!forceFull&&Array.isArray(PiketV5.roster)&&PiketV5.rosterToken===AppState.token&&Date.now()-PiketV5.rosterTime<60000;
-  const res=await callServer('getPiketSiswa',[AppState.token,tanggal,jenis,reuse],60000);
-  if (nav!==navToken||request!==PiketV5.request) return;
-  if(!res.success){mount.innerHTML=emptyState(res.message);return;}
-  if(Array.isArray(res.data.murid)){PiketV5.roster=res.data.murid;PiketV5.rosterTime=Date.now();PiketV5.rosterToken=AppState.token;}
-  else if(!reuse){mount.innerHTML=emptyState('Daftar siswa tidak tersedia. Klik Muat ulang.');return;}
-  PiketV5.data=res.data;PiketV5.tanggal=tanggal;PiketV5.jenis=jenis;
-  const old=new Map((res.data.rows||[]).map(r=>[String(r.id_murid),r]));
-  const all=new Map((PiketV5.roster||[]).map(m=>[String(m.id_murid),{id:String(m.id_murid),nama:m.nama,NIS:m.NIS||'',kelas:m.kelas,rec:null}]));
-  old.forEach((r,id)=>{
-    if (!all.has(id)) all.set(id,{id,nama:r.nama_murid,NIS:r.NIS,kelas:r.kelas,rec:null,riwayat:true});
-    const m=all.get(id); m.rec=r; m.kelas=r.kelas||m.kelas; m.NIS=m.NIS||r.NIS||'';
-  });
-  PiketV5.rows=[...all.values()].sort((a,b)=>String(a.kelas).localeCompare(String(b.kelas),'id',{numeric:true})||String(a.nama).localeCompare(String(b.nama),'id'));
-  gambarPiketV5();
+  const oldClass=document.getElementById('piketKelasV5');
+  if(oldClass)PiketV5.kelas=teksPiketV58(oldClass.value);
+  PiketV5.data=null;PiketV5.rows=[];PiketV5.edits=new Map();
+  const nav=navToken,request=++PiketV5.request,tanggal=t.value,jenis=j.value,token=AppState.token;
+  const aktif=()=>nav===navToken&&request===PiketV5.request&&token===AppState.token&&document.getElementById('piketKontenV5')===mount;
+  const btn=document.getElementById('piketMuatBtnV58');
+  if(btn)btn.disabled=true;
+  mount.innerHTML='<div class="page-loading py-4" role="status"><div class="spinner-border text-primary" aria-hidden="true"></div><p class="mt-3 mb-0">Memuat daftar siswa dan status piket...</p></div>';
+  try {
+    if(!tanggal||tanggal>todayStamp()){gagalMuatPiketV58(mount,'Pilih tanggal hari ini atau sebelumnya.');return;}
+    const reuse=!forceFull&&cacheDaftarPiketV58(token);
+    // Read-only request: 30 detik normal, 45 detik saat pengguna mencoba ulang.
+    const res=await callServer('getPiketSiswa',[token,tanggal,jenis,reuse],forceFull?45000:30000);
+    if(!aktif())return;
+    if(!res||!res.success){gagalMuatPiketV58(mount,res?.message||'Daftar piket tidak dapat dimuat.');return;}
+    const d=res.data;
+    if(!d||!Array.isArray(d.rows)||!Array.isArray(d.otomatis))throw Error('Format data piket tidak lengkap. Pastikan backend sudah diperbarui.');
+    if(Array.isArray(d.murid)){
+      PiketV5.roster=d.murid;PiketV5.rosterTime=Date.now();PiketV5.rosterToken=token;
+    }else if(!reuse||!Array.isArray(PiketV5.roster))throw Error('Daftar siswa tidak tersedia.');
+    const all=new Map();
+    PiketV5.roster.forEach(m=>{
+      const id=teksPiketV58(m?.id_murid);
+      if(id)all.set(id,{id,nama:teksPiketV58(m.nama),NIS:teksPiketV58(m.NIS),kelas:teksPiketV58(m.kelas),rec:null});
+    });
+    d.rows.forEach(r=>{
+      const id=teksPiketV58(r?.id_murid);
+      if(!id)return; // baris historis tanpa ID tidak dapat diubah melalui ceklis
+      const kelas=teksPiketV58(r.kelas),NIS=teksPiketV58(r.NIS);
+      if(!all.has(id))all.set(id,{id,nama:teksPiketV58(r.nama_murid),NIS,kelas,rec:null,riwayat:true});
+      const m=all.get(id);m.rec=r;m.kelas=kelas||m.kelas;m.NIS=m.NIS||NIS;
+    });
+    const bandingKelas=new Intl.Collator('id',{numeric:true}),bandingNama=new Intl.Collator('id');
+    PiketV5.rows=[...all.values()].sort((a,b)=>bandingKelas.compare(a.kelas,b.kelas)||bandingNama.compare(a.nama,b.nama));
+    PiketV5.data=d;PiketV5.tanggal=tanggal;PiketV5.jenis=jenis;
+    gambarPiketV5();
+  } catch(e) {
+    if(!aktif())return;
+    console.error('[SIMGURU] Piket: gagal memuat atau menampilkan data',e);
+    gagalMuatPiketV58(mount,'Daftar piket gagal ditampilkan. '+(e?.message||'Periksa koneksi lalu coba lagi.'));
+  } finally {
+    if(aktif()&&btn)btn.disabled=false;
+  }
 }
 function chipPiketV5(status) {
   const c=status==='Melaksanakan'?'hadir':status==='Tidak melaksanakan'?'alpa':status==='Izin/Sakit'?'izin':'terlambat';
@@ -4792,7 +4830,8 @@ function chipPiketV5(status) {
 function gambarPiketV5() {
   const d=PiketV5.data,mount=document.getElementById('piketKontenV5');if(!d||!mount)return;
   const pemicu=(d.otomatis||[]).find(x=>x.pemicu===(PiketV5.jenis==='Zonasi'?'Piket zonasi':'Piket kelas'));
-  const kelas=[...new Set(PiketV5.rows.map(m=>m.kelas).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id',{numeric:true}));
+  const kelas=[...new Set(PiketV5.rows.map(m=>teksPiketV58(m.kelas)).filter(Boolean))].sort(new Intl.Collator('id',{numeric:true}).compare);
+  PiketV5.kelas=teksPiketV58(PiketV5.kelas);
   if(!kelas.includes(PiketV5.kelas)) PiketV5.kelas=kelas[0]||'';
   mount.innerHTML=`<div class="card-panel">
     <div class="panel-header"><div><h6 class="mb-1"><i class="bi bi-clipboard2-check"></i> Ceklis Piket ${esc(PiketV5.jenis)}</h6><div class="small text-muted">${esc(fmtTgl(PiketV5.tanggal))}</div></div></div>
@@ -4813,7 +4852,7 @@ function gambarPiketV5() {
 function efektifPiketV5(m) { return PiketV5.edits.has(m.id)?PiketV5.edits.get(m.id):pilihanPiketV5(m.rec&&m.rec.status); }
 function daftarCeklisPiketV5() {
   const kelas=document.getElementById('piketKelasV5').value,q=document.getElementById('piketSearchV5').value.trim().toLowerCase();
-  return PiketV5.rows.filter(m=>(kelas?m.kelas===kelas:!!q)&&(!q||String(m.nama).toLowerCase().includes(q)||String(m.NIS).toLowerCase().includes(q)));
+  return PiketV5.rows.filter(m=>(kelas?teksPiketV58(m.kelas)===teksPiketV58(kelas):!!q)&&(!q||String(m.nama).toLowerCase().includes(q)||String(m.NIS).toLowerCase().includes(q)));
 }
 function ubahCeklisPiketV5(i,status,checked) {
   if(PiketV5.saving)return;
