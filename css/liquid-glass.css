@@ -1,0 +1,428 @@
+/* ELANG / SIMGURU V5.8.3 — shared operational UI
+   Frosted navigation, clear layered surfaces and restrained feedback.
+   The login and dashboard compositions remain intact. No layout or state
+   changes to forms, tables, role permissions, scanner or business logic. */
+:root {
+  --lg-paper: #f4f8fc;
+  --lg-canvas: #e7eef6;
+  --lg-surface: rgba(250,253,255,.84);
+  --lg-surface-2: rgba(240,247,253,.86);
+  --lg-solid: #f5f9fd;
+  --lg-field: rgba(255,255,255,.79);
+  --lg-inset: rgba(222,234,247,.54);
+  --lg-hover: #e8f1fa;
+  --lg-line: #d0dce9;
+  --lg-divider: #dce5ed;
+  --lg-edge: rgba(255,255,255,.96);
+  --lg-ink: #14283c;
+  --lg-muted: #53677c;
+  --lg-accent: #285aa3;
+  --lg-green: #0e7765;
+  --lg-red: #a83c49;
+  --lg-amber: #93601f;
+  --lg-focus: #376fb9;
+  --lg-panel-shadow: 0 10px 28px rgba(38,67,99,.075), 0 2px 5px rgba(40,65,93,.04), inset 0 1px 0 var(--lg-edge);
+  --lg-control-shadow: 0 2px 4px rgba(37,60,85,.06), inset 0 1px 0 var(--lg-edge);
+}
+[data-theme="dark"] {
+  --lg-paper: #1a2a3d;
+  --lg-canvas: #101c2b;
+  --lg-surface: rgba(27,44,63,.92);
+  --lg-surface-2: rgba(35,53,73,.91);
+  --lg-solid: #1d3045;
+  --lg-field: #15283b;
+  --lg-inset: rgba(13,26,40,.56);
+  --lg-hover: #263c52;
+  --lg-line: #395167;
+  --lg-divider: #33485d;
+  --lg-edge: rgba(223,240,255,.095);
+  --lg-ink: #f0f5fb;
+  --lg-muted: #adc1d5;
+  --lg-accent: #a8caff;
+  --lg-green: #79dfc0;
+  --lg-red: #ffb0b9;
+  --lg-amber: #f6cc86;
+  --lg-focus: #8db8ff;
+  --lg-panel-shadow: 0 12px 28px rgba(0,0,0,.22),0 2px 4px rgba(0,0,0,.1),inset 0 1px 0 var(--lg-edge);
+  --lg-control-shadow: 0 2px 4px rgba(0,0,0,.14), inset 0 1px 0 var(--lg-edge);
+}
+
+/* Shared shell: the permanent class is set in HTML, independent of active route. */
+#appShell.liquid-app {
+  --bg-canvas: var(--lg-paper);
+  --bg-card: var(--lg-solid);
+  --bg-card-hover: var(--lg-hover);
+  --border-color: var(--lg-line);
+  --text-primary: var(--lg-ink);
+  --text-secondary: var(--lg-muted);
+  --text-muted: var(--lg-muted);
+  --radius-sm: 9px;
+  --radius-md: 13px;
+  --radius-lg: 17px;
+  --glass-canvas: var(--lg-canvas);
+  --glass-surface-solid: var(--lg-solid);
+  --glass-surface: var(--lg-surface);
+  --glass-line: var(--lg-line);
+  --glass-inset: var(--lg-inset);
+  --glass-text: var(--lg-ink);
+  --glass-muted: var(--lg-muted);
+  --glass-blue: var(--lg-accent);
+  --glass-green: var(--lg-green);
+  --glass-danger: var(--lg-red);
+  --glass-divider: var(--lg-divider);
+  --glass-shadow: var(--lg-panel-shadow);
+  color: var(--lg-ink);
+  color-scheme: light;
+}
+[data-theme="dark"] #appShell.liquid-app { color-scheme: dark; }
+#appShell.liquid-app .main-content {
+  min-width: 0;
+  color: var(--lg-ink);
+  background-color: var(--lg-canvas);
+  background-image:
+    radial-gradient(ellipse at 0% 0%,rgba(118,166,222,.31),transparent 610px),
+    radial-gradient(ellipse at 100% 5%,rgba(92,172,166,.23),transparent 570px),
+    linear-gradient(140deg,#edf3f9 4%,#e6edf5 55%,#e1ebf1 100%);
+}
+[data-theme="dark"] #appShell.liquid-app .main-content {
+  background-image:
+    radial-gradient(ellipse at 4% 0%,rgba(65,113,170,.31),transparent 610px),
+    radial-gradient(ellipse at 100% 8%,rgba(31,124,118,.22),transparent 570px),
+    linear-gradient(145deg,#15263a,#101b2b 72%,#122533);
+}
+#appShell.liquid-app .content-scroll { max-width: 1580px; padding-top: 1.3rem; min-width:0; }
+#appShell.liquid-app #app-container { min-width:0; }
+#appShell.liquid-app .sidebar {
+  background: radial-gradient(ellipse at 0% 0%,#285373 0%,transparent 55%), linear-gradient(166deg,#1c344e,#14283e 55%,#112034);
+  border-right:1px solid rgba(174,204,237,.23);
+  box-shadow:6px 0 26px rgba(21,39,60,.12), inset -1px 0 0 rgba(220,241,255,.045);
+  color:#eaf3fb;
+  color-scheme:dark;
+}
+[data-theme="dark"] #appShell.liquid-app .sidebar { background:radial-gradient(ellipse at 8% 1%,#234460,transparent 48%),linear-gradient(155deg,#14273c,#0c1b2c); }
+#appShell.liquid-app .sidebar-header { gap:.75rem; padding:1.35rem 1.05rem 1.15rem; border-bottom:1px solid rgba(196,221,244,.12); }
+#appShell.liquid-app .sidebar-header > div:last-child { min-width:0; }
+#appShell.liquid-app .sidebar-header h6 { color:#f1f7fe; font-size:.93rem; line-height:1.4; overflow-wrap:anywhere; letter-spacing:-.015em; }
+#appShell.liquid-app .app-version { color:#a6bed4; font-size:.68rem; }
+#appShell.liquid-app .app-logo { border-radius:11px; border:1px solid rgba(192,219,244,.34); box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 12px rgba(5,18,33,.18); }
+#appShell.liquid-app .app-logo:not(.has-img) { background:linear-gradient(150deg,#507eae,#284f76); }
+#appShell.liquid-app .sidebar-nav { padding:.65rem .68rem; scrollbar-width:thin; scrollbar-color:#526d86 transparent; }
+#appShell.liquid-app .sidebar-nav .nav-section-label { color:#a5b9ce; font-size:.65rem; letter-spacing:.075em; padding:.9rem .72rem .35rem; }
+#appShell.liquid-app .sidebar-nav .nav-item-link {
+  color:#cbd9e7; font-size:.83rem; line-height:1.4; padding:.65rem .72rem; margin-bottom:.18rem;
+  min-height:40px; border:1px solid transparent; border-radius:10px;
+  transition:background-color .16s ease,border-color .16s ease,color .16s ease;
+}
+#appShell.liquid-app .sidebar-nav .nav-item-link > i { flex:0 0 21px; color:#b4cce3; }
+#appShell.liquid-app .sidebar-nav .nav-item-link > span { min-width:0; overflow-wrap:anywhere; }
+#appShell.liquid-app .sidebar-nav .nav-item-link:hover { color:#fff; background:rgba(224,241,255,.085); border-color:rgba(192,221,248,.14); }
+#appShell.liquid-app .sidebar-nav .nav-item-link.active {
+  color:#fff; border-color:rgba(165,215,248,.32);
+  background:linear-gradient(110deg,rgba(111,181,226,.31),rgba(92,142,197,.16));
+  box-shadow:inset 3px 0 0 #9dd6e9,inset 0 1px 0 rgba(255,255,255,.13),0 3px 8px rgba(4,19,34,.10);
+}
+#appShell.liquid-app .sidebar-nav .nav-item-link.active > i { color:#c5ecf6; }
+#appShell.liquid-app .sidebar-footer { padding:.95rem 1.05rem max(1rem,env(safe-area-inset-bottom,0px)); border-top-color:rgba(196,221,244,.14); }
+#appShell.liquid-app .sidebar .theme-switch { color:#c1d5e6; }
+#appShell.liquid-app .sidebar .slider { background:#3a536a; border:1px solid rgba(220,241,255,.14); }
+#appShell.liquid-app .sidebar input:checked + .slider { background:#3678a9; }
+#appShell.liquid-app .sidebar input:focus-visible + .slider { outline:2px solid #c9e9f5; outline-offset:3px; }
+#appShell.liquid-app .logout-link { color:#ffb4b4; padding:.5rem .1rem; }
+#appShell.liquid-app .logout-link:hover { color:#ffdcda; }
+#appShell.liquid-app .sidebar-overlay { background:rgba(8,22,37,.53); }
+
+/* Floating, frosted top/bottom navigation. Solid fallback for older devices. */
+#appShell.liquid-app .topbar, #appShell.liquid-app .bottom-nav {
+  background:var(--lg-solid);
+  border:1px solid var(--lg-line);
+  border-radius:16px;
+  box-shadow:var(--lg-panel-shadow);
+}
+@supports ((backdrop-filter:blur(12px)) or (-webkit-backdrop-filter:blur(12px))) {
+  #appShell.liquid-app .topbar, #appShell.liquid-app .bottom-nav {
+    background:var(--lg-surface);
+    -webkit-backdrop-filter:blur(18px) saturate(125%);
+    backdrop-filter:blur(18px) saturate(125%);
+  }
+}
+#appShell.liquid-app .topbar {
+  margin:12px 1.5rem 0; min-height:66px; top:12px; padding:.72rem 1.05rem;
+}
+#appShell.liquid-app .topbar-title h5 { font-weight:750; font-size:1.07rem; letter-spacing:-.025em; overflow-wrap:anywhere; line-height:1.3; }
+#appShell.liquid-app .topbar #pageSubtitle { color:var(--lg-muted)!important; font-size:.72rem; }
+#appShell.liquid-app .topbar-actions { flex-shrink:0; color:var(--lg-ink); }
+#appShell.liquid-app .topbar .user-chip { min-width:0; }
+#appShell.liquid-app .topbar .user-name { color:var(--lg-ink); max-width:190px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#appShell.liquid-app .user-avatar { background:var(--lg-inset); color:var(--lg-accent); border:1px solid var(--lg-line); border-radius:11px; box-shadow:var(--lg-control-shadow); }
+#appShell.liquid-app .clock-chip { background:var(--lg-inset); color:var(--lg-muted); border-color:var(--lg-line); border-radius:10px; white-space:nowrap; }
+#appShell.liquid-app .icon-btn { color:var(--lg-muted); border:1px solid transparent; border-radius:10px; }
+#appShell.liquid-app .icon-btn:hover { color:var(--lg-accent); background:var(--lg-hover); border-color:var(--lg-line); }
+#appShell.liquid-app .bottom-nav {
+  left:12px; right:12px; bottom:max(10px,env(safe-area-inset-bottom,0px)); padding:4px;
+  gap:2px; border-radius:17px;
+}
+#appShell.liquid-app .bottom-nav .bn-item { min-width:0; min-height:49px; justify-content:center; color:var(--lg-muted); font-size:.66rem; padding:.38rem .12rem; border:1px solid transparent; border-radius:12px; overflow-wrap:anywhere; }
+#appShell.liquid-app .bottom-nav .bn-item.active { background:var(--lg-inset); border-color:var(--lg-line); color:var(--lg-accent); box-shadow:inset 0 1px 0 var(--lg-edge); }
+#appShell.liquid-app .bottom-nav .bn-item.active::after { content:''; height:3px; width:15px; border-radius:99px; background:var(--lg-accent); }
+
+/* Layered cards — no filter on individual cards/rows, so a long attendance
+   table doesn't have to composite hundreds of frosted elements. */
+#appShell.liquid-app #app-container .card-panel,
+#appShell.liquid-app #app-container .kpi-card {
+  background:var(--lg-solid);
+  background:linear-gradient(145deg,var(--lg-surface),var(--lg-surface-2));
+  border:1px solid var(--lg-line);
+  border-radius:17px;
+  box-shadow:var(--lg-panel-shadow);
+  min-width:0;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+#appShell.liquid-app #app-container .card-panel { padding:1.22rem 1.28rem; }
+#appShell.liquid-app #app-container .panel-header {
+  justify-content:space-between; align-items:center; gap:.65rem;
+  flex-wrap:wrap; margin-bottom:1rem; padding-bottom:.85rem; border-color:var(--lg-divider);
+}
+#appShell.liquid-app #app-container .panel-header h6 {
+  display:flex; align-items:center; gap:.6rem; font-size:.96rem; font-weight:750;
+  letter-spacing:-.018em; line-height:1.4; min-width:0;
+}
+#appShell.liquid-app #app-container .panel-header h6 > i:first-child {
+  display:inline-grid; place-items:center; width:33px; height:33px; flex:0 0 33px;
+  font-size:.98rem; margin-right:0; border-radius:10px;
+  background:var(--lg-inset); color:var(--lg-accent);
+  border:1px solid var(--lg-line); box-shadow:inset 0 1px 0 var(--lg-edge);
+}
+#appShell.liquid-app #app-container .text-primary { color:var(--lg-accent)!important; }
+#appShell.liquid-app #app-container .text-success { color:var(--lg-green)!important; }
+#appShell.liquid-app #app-container .text-danger { color:var(--lg-red)!important; }
+#appShell.liquid-app #app-container .text-warning { color:var(--lg-amber)!important; }
+#appShell.liquid-app #app-container .border.rounded-3,
+#appShell.liquid-app #app-container .upload-box,
+#appShell.liquid-app #app-container .poin-box,
+#appShell.liquid-app #app-container .logo-preview {
+  background:var(--lg-inset); border-color:var(--lg-line)!important; border-radius:12px!important; box-shadow:inset 0 1px 0 var(--lg-edge);
+}
+#appShell.liquid-app #app-container .empty-state,
+#appShell.liquid-app #app-container .page-loading { color:var(--lg-muted); }
+#appShell.liquid-app #app-container > .empty-state,
+#appShell.liquid-app #app-container > .page-loading {
+  background:var(--lg-surface); border:1px solid var(--lg-line); border-radius:17px; box-shadow:var(--lg-panel-shadow);
+}
+
+/* All operational controls; modal elements can be appended to body by JS.
+   Native selects/checkboxes/file input behavior remains unchanged. */
+#appShell.liquid-app .form-label, .modal .form-label {
+  font-weight:650; color:var(--lg-muted); font-size:.82rem; line-height:1.45;
+}
+#appShell.liquid-app .form-control, #appShell.liquid-app .form-select,
+.modal .form-control, .modal .form-select {
+  min-width:0; color:var(--lg-ink); background-color:var(--lg-field); border:1px solid var(--lg-line);
+  border-radius:10px; box-shadow:inset 0 1px 2px rgba(27,50,78,.035);
+  min-height:42px; font-size:.87rem; line-height:1.5;
+  transition:background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+#appShell.liquid-app .form-control-sm, #appShell.liquid-app .form-select-sm,
+.modal .form-control-sm, .modal .form-select-sm { min-height:36px; font-size:.82rem; }
+#appShell.liquid-app .form-control::placeholder,.modal .form-control::placeholder { color:var(--lg-muted); opacity:.9; }
+#appShell.liquid-app .form-control:focus,#appShell.liquid-app .form-select:focus,
+.modal .form-control:focus,.modal .form-select:focus {
+  outline:0; color:var(--lg-ink); background-color:var(--lg-solid); border-color:var(--lg-focus);
+  box-shadow:0 0 0 3px rgba(74,137,205,.19);
+}
+#appShell.liquid-app .form-control:disabled,#appShell.liquid-app .form-select:disabled,
+.modal .form-control:disabled,.modal .form-select:disabled { background-color:var(--lg-inset); color:var(--lg-muted); opacity:1; }
+#appShell.liquid-app .form-text,.modal .form-text { color:var(--lg-muted); }
+#appShell.liquid-app select.form-control,.modal select.form-control,
+[data-theme="dark"] #appShell.liquid-app .form-select,[data-theme="dark"] .modal .form-select {
+  appearance:auto; background-image:none; padding-right:.8rem;
+}
+#appShell.liquid-app .form-control[type="file"]::file-selector-button,.modal .form-control[type="file"]::file-selector-button {
+  color:var(--lg-accent); background:var(--lg-inset); border-inline-end-color:var(--lg-line);
+}
+#appShell.liquid-app .form-check-input,.modal .form-check-input { cursor:pointer; border-color:var(--lg-line); background-color:var(--lg-field); }
+#appShell.liquid-app .form-check-input:checked,.modal .form-check-input:checked { background-color:var(--primary); border-color:var(--primary); }
+#appShell.liquid-app .form-check-input:focus,.modal .form-check-input:focus { box-shadow:0 0 0 3px rgba(74,137,205,.19); border-color:var(--lg-focus); }
+#appShell.liquid-app .form-check-label,.modal .form-check-label { color:var(--lg-ink); }
+#appShell.liquid-app .form-grid,.modal .form-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); }
+#appShell.liquid-app .form-grid > *,.modal .form-grid > * { min-width:0; }
+#appShell.liquid-app .crud-search { box-shadow:inset 0 1px 0 var(--lg-edge); }
+
+/* Buttons carry their functional meaning rather than a different color on
+   every route. Hover/focus/pressed feedback is confined to interactive controls. */
+#appShell.liquid-app .btn,.modal .btn,.pwa-help .btn {
+  border-radius:10px; font-weight:650; min-height:37px; line-height:1.4;
+  transition:background-color .16s ease,border-color .16s ease,box-shadow .16s ease,color .16s ease,transform .13s ease;
+}
+#appShell.liquid-app .btn-sm,.modal .btn-sm { min-height:34px; font-size:.8rem; padding:.42rem .72rem; }
+#appShell.liquid-app .btn:not(.btn-link):not(.btn-ghost):not(.btn-outline-secondary):not(.btn-outline-danger):not(.btn-outline-light):not(.btn-outline-primary),.modal .btn:not(.btn-link) {
+  box-shadow:var(--lg-control-shadow);
+}
+#appShell.liquid-app .btn-primary,.modal .btn-primary,.pwa-help .btn-primary {
+  background-color:var(--primary); background-image:linear-gradient(180deg,rgba(255,255,255,.14),rgba(16,35,59,.10));
+  color:#fff; border-color:var(--primary);
+  box-shadow:0 4px 10px rgba(29,82,158,.17),inset 0 1px 0 rgba(255,255,255,.24);
+}
+#appShell.liquid-app .btn-primary:hover,.modal .btn-primary:hover,.pwa-help .btn-primary:hover { background-color:var(--primary-hover); border-color:var(--primary-hover); }
+#appShell.liquid-app .btn-ghost,#appShell.liquid-app .btn-outline-secondary,.modal .btn-ghost,.modal .btn-outline-secondary {
+  background:var(--lg-field); border:1px solid var(--lg-line); color:var(--lg-muted); box-shadow:var(--lg-control-shadow);
+}
+#appShell.liquid-app .btn-ghost:hover,#appShell.liquid-app .btn-outline-secondary:hover,.modal .btn-ghost:hover,.modal .btn-outline-secondary:hover {
+  background:var(--lg-hover); border-color:var(--lg-focus); color:var(--lg-accent);
+}
+#appShell.liquid-app .btn-soft-primary { background:var(--lg-inset); border:1px solid var(--lg-line); color:var(--lg-accent); }
+#appShell.liquid-app .btn-link,.modal .btn-link { color:var(--lg-accent); }
+#appShell.liquid-app .btn:disabled,.modal .btn:disabled { opacity:.64; box-shadow:none; transform:none; }
+@media (hover:hover) and (pointer:fine) {
+  #appShell.liquid-app .btn:not(:disabled):not(.disabled):hover,.modal .btn:not(:disabled):not(.disabled):hover { transform:translateY(-1px); }
+}
+#appShell.liquid-app .btn:not(:disabled):active,.modal .btn:not(:disabled):active { transform:translateY(1px); }
+#appShell.liquid-app :where(button,a,input,select,textarea,[tabindex]):focus-visible,
+.modal :where(button,a,input,select,textarea,[tabindex]):focus-visible,
+.pwa-help :where(button,a):focus-visible { outline:2px solid var(--lg-focus); outline-offset:3px; }
+#appShell.liquid-app .sidebar :focus-visible { outline-color:#bfdef6; }
+
+/* Data surfaces maintain opaque headers and readable status colors. The
+   sticky header of the schedule is already defined in style.css. */
+#appShell.liquid-app .table-wrap,#appShell.liquid-app .jd-scroll,
+.modal .table-wrap {
+  background:var(--lg-field); border:1px solid var(--lg-line);
+  border-radius:13px; box-shadow:inset 0 1px 0 var(--lg-edge);
+  max-width:100%; scrollbar-color:var(--lg-line) transparent; scrollbar-width:thin;
+}
+#appShell.liquid-app table.data-table th,.modal table.data-table th {
+  background:var(--lg-solid); color:var(--lg-muted);
+  font-size:.72rem; letter-spacing:.025em; padding:.78rem .85rem;
+  border-bottom:1px solid var(--lg-line);
+}
+#appShell.liquid-app table.data-table td,.modal table.data-table td {
+  border-color:var(--lg-divider); font-size:.84rem; padding:.72rem .85rem;
+}
+#appShell.liquid-app table.data-table tbody tr:nth-child(even),.modal table.data-table tbody tr:nth-child(even) { background-color:rgba(112,154,191,.035); }
+#appShell.liquid-app table.data-table tbody tr:hover,.modal table.data-table tbody tr:hover { background-color:var(--lg-hover); }
+#appShell.liquid-app table.data-table tfoot { color:var(--lg-ink); }
+#appShell.liquid-app .manual-table td .form-control { min-width:130px; }
+#appShell.liquid-app .chk-status { width:1.27rem; height:1.27rem; vertical-align:middle; cursor:pointer; }
+#appShell.liquid-app .chip-status {
+  line-height:1.35; letter-spacing:.025em; border-radius:99px; padding:.27rem .58rem;
+  box-shadow:inset 0 1px 0 var(--lg-edge);
+}
+#appShell.liquid-app .chip-netral { color:var(--lg-muted); background:var(--lg-inset); border-color:var(--lg-line); }
+[data-theme="dark"] #appShell.liquid-app .th-hadir { color:var(--status-hadir-text)!important; }
+[data-theme="dark"] #appShell.liquid-app .th-terlambat { color:var(--status-terlambat-text)!important; }
+[data-theme="dark"] #appShell.liquid-app .th-sakit,[data-theme="dark"] #appShell.liquid-app .th-izin { color:var(--status-izin-text)!important; }
+[data-theme="dark"] #appShell.liquid-app .th-alpa { color:var(--status-alpa-text)!important; }
+#appShell.liquid-app .dash-rank-panel .table-wrap { background:transparent; border:none; box-shadow:none; }
+#appShell.liquid-app #app-container .dash-rank-table th { background:transparent; border-bottom:0; padding:.35rem .35rem .45rem; }
+#appShell.liquid-app #app-container .dash-rank-table td { padding:.5rem .35rem; font-size:.77rem; }
+#appShell.liquid-app table.jd-grid th,#appShell.liquid-app table.jd-grid td { border-color:var(--lg-divider); }
+#appShell.liquid-app .jd-grid thead th,#appShell.liquid-app .jd-grid tbody th.jd-kelas { background:var(--lg-solid); }
+#appShell.liquid-app .jd-grid thead th.jd-now-col { background:var(--lg-hover); }
+#appShell.liquid-app .jd-day,#appShell.liquid-app .gd-key {
+  background:var(--lg-field); border-color:var(--lg-line); color:var(--lg-muted);
+  box-shadow:inset 0 1px 0 var(--lg-edge);
+}
+#appShell.liquid-app .jd-day.active {
+  color:white; background:var(--primary); border-color:var(--primary);
+}
+#appShell.liquid-app .jd-day:hover,#appShell.liquid-app .gd-key:hover { border-color:var(--lg-focus); }
+#appShell.liquid-app .gd-key.active { background:var(--lg-hover); color:var(--lg-accent); border-color:var(--lg-focus); }
+#appShell.liquid-app .piket-item {
+  border-radius:12px; border-color:var(--lg-line); background:var(--lg-inset); box-shadow:inset 0 1px 0 var(--lg-edge);
+}
+#appShell.liquid-app .piket-avatar { background:var(--lg-field); color:var(--lg-accent); border-color:var(--lg-line); border-radius:11px; }
+#appShell.liquid-app .selfie-frame,#appShell.liquid-app #scannerView,#appShell.liquid-app .scan-camera-box {
+  border-radius:15px; border:1px solid #3d566f; box-shadow:0 5px 16px rgba(15,30,50,.14);
+}
+/* Barcode cards deliberately stay white with dark bars for scanner and print. */
+#appShell.liquid-app .barcode-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr)); }
+#appShell.liquid-app .bc-card { box-shadow:var(--lg-control-shadow); border-color:var(--lg-line); }
+
+/* Semantic alerts and overlays. High-opacity content avoids transparency
+   behind text or critical confirmations. No filters on modal ancestors. */
+#appShell.liquid-app .alert,.modal .alert { border-radius:12px; box-shadow:inset 0 1px 0 var(--lg-edge); overflow-wrap:anywhere; }
+[data-theme="dark"] #appShell.liquid-app .alert-info,[data-theme="dark"] .modal .alert-info { background:#203f58; border-color:#436782; color:#ceeafa; }
+[data-theme="dark"] #appShell.liquid-app .alert-success,[data-theme="dark"] .modal .alert-success { background:#1c413b; border-color:#3a7463; color:#b7f0d5; }
+[data-theme="dark"] #appShell.liquid-app .alert-warning,[data-theme="dark"] .modal .alert-warning { background:#443827; border-color:#7c694a; color:#ffe0a9; }
+[data-theme="dark"] #appShell.liquid-app .alert-danger,[data-theme="dark"] .modal .alert-danger { background:#4a2c3a; border-color:#825060; color:#ffc8d0; }
+.modal { z-index:1400; color:var(--lg-ink); }
+.modal-backdrop { z-index:1390; background-color:#0d2035; }
+.modal-backdrop.show { opacity:.55; }
+.modal .modal-content,.pwa-help {
+  --bs-modal-color:var(--lg-ink); --bs-modal-bg:var(--lg-solid);
+  background:var(--lg-solid);
+  color:var(--lg-ink);
+  border:1px solid var(--lg-line);
+  border-radius:20px;
+  box-shadow:0 24px 80px rgba(6,25,45,.27),inset 0 1px 0 var(--lg-edge);
+}
+@supports ((backdrop-filter:blur(12px)) or (-webkit-backdrop-filter:blur(12px))) {
+  .modal .modal-content,.pwa-help {
+    background:var(--lg-surface-2);
+    -webkit-backdrop-filter:blur(20px) saturate(120%);
+    backdrop-filter:blur(20px) saturate(120%);
+  }
+}
+.modal .modal-header,.modal .modal-footer { border-color:var(--lg-divider); padding:.95rem 1.25rem; }
+.modal .modal-title,.pwa-help h2 { color:var(--lg-ink); font-weight:750; letter-spacing:-.02em; font-size:1.06rem; }
+.modal .modal-body { padding:1.15rem 1.25rem; min-width:0; }
+[data-theme="dark"] .modal,[data-theme="dark"] .pwa-help { color-scheme:dark; }
+[data-theme="dark"] .modal .btn-close,[data-theme="dark"] .toast .btn-close { filter:invert(1) grayscale(100%) brightness(160%); }
+#appToast { background:var(--lg-solid); color:var(--lg-ink); border:1px solid var(--lg-line); border-radius:14px; box-shadow:var(--lg-panel-shadow); overflow:hidden; }
+#appToast .toast-header { background:var(--lg-inset); color:var(--lg-ink); border-color:var(--lg-divider); }
+
+/* Touch layouts and reduced motion. Blur is modest and never applied to
+   scrolling lists/table cells; all existing scroll areas remain usable. */
+@media (max-width:991.98px) {
+  #appShell.liquid-app .content-scroll { padding:1rem .95rem calc(6rem + env(safe-area-inset-bottom,0px)); }
+  #appShell.liquid-app .topbar { margin:8px .85rem 0; min-height:58px; top:max(7px,env(safe-area-inset-top,0px)); padding:.56rem .75rem; border-radius:14px; }
+  #appShell.liquid-app .topbar-title h5 { font-size:1rem; }
+  #appShell.liquid-app .sidebar:not(.show) { box-shadow:none; }
+  .toast-container { margin-bottom:calc(72px + env(safe-area-inset-bottom,0px)); }
+}
+@media (max-width:575.98px) {
+  #appShell.liquid-app .topbar { gap:.4rem; margin-inline:.55rem; padding-inline:.5rem; }
+  #appShell.liquid-app .topbar-actions { gap:.3rem; }
+  #appShell.liquid-app .topbar .icon-btn { width:36px; height:36px; }
+  #appShell.liquid-app .topbar-title h5 { font-size:.92rem; }
+  #appShell.liquid-app .content-scroll { padding-inline:.65rem; }
+  #appShell.liquid-app #app-container .card-panel { padding:.94rem; border-radius:14px; }
+  #appShell.liquid-app #app-container .panel-header { align-items:flex-start; padding-bottom:.75rem; gap:.6rem; }
+  #appShell.liquid-app #app-container .panel-header h6 { font-size:.9rem; }
+  #appShell.liquid-app #app-container .panel-header h6 > i:first-child { width:30px; height:30px; flex-basis:30px; }
+  #appShell.liquid-app #app-container .form-control,#appShell.liquid-app #app-container .form-select,
+  .modal .form-control,.modal .form-select { font-size:16px; min-height:43px; }
+  #appShell.liquid-app .btn-sm,.modal .btn-sm { min-height:40px; padding:.5rem .7rem; }
+  #appShell.liquid-app .bc-card { padding:10px; }
+  #appShell.liquid-app .piket-grid { grid-template-columns:minmax(0,1fr); }
+  .modal .modal-body,.modal .modal-header,.modal .modal-footer { padding-inline:.95rem; }
+}
+/* Prefer accessible solid surfaces under reduced transparency. */
+@media (prefers-reduced-transparency:reduce) {
+  #appShell.liquid-app .topbar,#appShell.liquid-app .bottom-nav,.modal .modal-content,.pwa-help {
+    background:var(--lg-solid); -webkit-backdrop-filter:none; backdrop-filter:none;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  #appShell.liquid-app *,#appShell.liquid-app *::before,#appShell.liquid-app *::after,.modal *, .modal .modal-dialog,.pwa-help * {
+    animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important;
+  }
+  #appShell.liquid-app .btn:hover,.modal .btn:hover { transform:none!important; }
+}
+@media print {
+  :root,[data-theme="dark"] {
+    --lg-ink:#111827; --lg-muted:#374151; --lg-solid:#fff; --lg-surface:#fff; --lg-surface-2:#fff;
+    --lg-field:#fff; --lg-line:#cbd5e1; --lg-divider:#d1d5db; --lg-edge:#fff; --lg-inset:#f1f5f9; --lg-hover:#fff;
+    --lg-panel-shadow:none; --lg-control-shadow:none;
+  }
+  #appShell.liquid-app .main-content { background:#fff!important; color:#111!important; color-scheme:light; }
+  #appShell.liquid-app #app-container .card-panel,#appShell.liquid-app #app-container .kpi-card,
+  #appShell.liquid-app .table-wrap,#appShell.liquid-app .jd-scroll,#appShell.liquid-app .bc-card {
+    background:#fff!important; box-shadow:none!important; -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+  }
+  #appShell.liquid-app .sidebar,#appShell.liquid-app .topbar,#appShell.liquid-app .bottom-nav { display:none!important; }
+  #appShell.liquid-app .content-scroll { padding:0!important; max-width:none; }
+  #appShell.liquid-app #app-container table.data-table th { background:#f1f5f9!important; color:#182638!important; }
+  #appShell.liquid-app #app-container table.data-table td { color:#111!important; background:#fff!important; }
+  #appShell.liquid-app .barcode-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}

@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="css/dashboard-glass.css?v=5.7">
   <link rel="stylesheet" href="css/pwa.css?v=5.2">
   <link rel="stylesheet" href="css/login-glass.css?v=5.4">
+  <link rel="stylesheet" href="css/liquid-glass.css?v=5.8.3">
 </head>
 <body>
 
@@ -95,7 +96,7 @@
   </div>
 
   <!-- ============ APLIKASI UTAMA ============ -->
-  <div id="appShell" style="display:none;">
+  <div id="appShell" class="liquid-app" style="display:none;">
 
     <!-- Sidebar Desktop -->
     <nav id="sidebar" class="sidebar">
@@ -103,14 +104,14 @@
         <div class="app-logo"><i class="bi bi-mortarboard-fill"></i></div>
         <div>
           <h6 id="appTitleSidebar">SIMGURU</h6>
-          <span class="app-version">v5.8.2</span>
+          <span class="app-version">v5.8.3</span>
         </div>
       </div>
       <ul id="sidebarNav" class="sidebar-nav"><!-- Diisi dinamis --></ul>
       <div class="sidebar-footer">
         <div class="theme-switch">
           <i class="bi bi-sun-fill"></i>
-          <label class="switch"><input type="checkbox" id="darkModeToggle" onchange="toggleDarkMode()"><span class="slider"></span></label>
+          <label class="switch"><input type="checkbox" id="darkModeToggle" aria-label="Mode gelap" onchange="toggleDarkMode()"><span class="slider"></span></label>
           <i class="bi bi-moon-stars-fill"></i>
         </div>
         <button type="button" class="pwa-install pwa-install-sidebar" data-pwa-install hidden>
@@ -128,14 +129,14 @@
 
       <!-- Header atas (desktop) -->
       <header class="topbar">
-        <button class="icon-btn d-lg-none" onclick="toggleSidebar()"><i class="bi bi-list"></i></button>
+        <button class="icon-btn d-lg-none" aria-label="Buka menu" onclick="toggleSidebar()"><i class="bi bi-list"></i></button>
         <div class="topbar-title">
           <h5 id="pageTitle">Dashboard Analitik</h5>
           <span id="pageSubtitle" class="text-secondary small"></span>
         </div>
         <div class="topbar-actions">
           <span id="topbarClock" class="clock-chip d-none d-md-flex"><i class="bi bi-clock"></i> <span id="clockText"></span></span>
-          <button class="icon-btn position-relative" onclick="showToast('Notifikasi','Belum ada notifikasi baru.','info')">
+          <button class="icon-btn position-relative" aria-label="Notifikasi" onclick="showToast('Notifikasi','Belum ada notifikasi baru.','info')">
             <i class="bi bi-bell"></i><span id="notifDot" class="notif-dot" style="display:none;"></span>
           </button>
           <div class="user-chip">
