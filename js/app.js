@@ -292,6 +292,7 @@ function renderLogoutReset() {
   // Jangan gunakan atau tampilkan cache daftar siswa setelah sesi berakhir.
   navToken++;
   PageStateV5831.clear();
+  clearCrudRemoteV5832();
   PiketV5.request++;
   PiketV5.roster=null;PiketV5.rosterToken=null;PiketV5.rosterTime=0;
   PiketV5.rows=[];PiketV5.data=null;PiketV5.edits.clear();PiketV5.kelas='';PiketV5.saving=false;
@@ -366,6 +367,61 @@ let navToken = 0;
 // V5.8.3.1: pagination is presentation-only. Keep complete source/selection data.
 const PAGE_SIZE_V5831 = 50;
 const PageStateV5831 = new Map();
+// Only Guru/Murid lists are server-paged. Other menus keep V5.8.3.1 local pagination.
+const CrudRemoteV5832 = new Map();
+function clearCrudRemoteV5832(){
+  CrudRemoteV5832.forEach(st=>{if(st.timer)clearTimeout(st.timer);});
+  CrudRemoteV5832.clear();
+}
+function remoteCrudV5832(sheetName){
+  const st=CrudRemoteV5832.get(sheetName);
+  return st&&st.nav===navToken&&st.token===AppState.token?st:null;
+}
+function crudSearchV5832(sheetName){
+  const panel=document.getElementById('crudTablePanel-'+sheetName);
+  const input=panel&&panel.querySelector('.crud-search');
+  return input?input.value.trim().toLowerCase():'';
+}
+function crudLoadingV5832(sheetName){
+  const tbody=document.querySelector(`#crudTable-${sheetName} tbody`);
+  if(tbody)tbody.innerHTML='<tr><td colspan="99"><div class="page-loading"><div class="spinner-border spinner-border-sm text-primary"></div><span class="small ms-2">Memuat data...</span></div></td></tr>';
+  const pager=document.getElementById('pagerCrud-'+sheetName);
+  if(pager)pager.innerHTML='';
+}
+async function loadCrudPageV5832(sheetName,requested){
+  const st=remoteCrudV5832(sheetName);
+  if(!st||st.mode==='legacy'||st.mutating)return;
+  if(st.timer){clearTimeout(st.timer);st.timer=null;}
+  const q=crudSearchV5832(sheetName);
+  const page=q===st.q?(requested||st.page||1):1;
+  st.q=q;st.page=page;
+  const req=++st.request;
+  st.busy=true;
+  PageStateV5831.delete('crud-'+sheetName);
+  crudLoadingV5832(sheetName);
+  const res=await callServer('getAllData',[st.token,sheetName,{pagination:true,page,q}]);
+  if(remoteCrudV5832(sheetName)!==st||st.request!==req)return;
+  st.busy=false;
+  const tbody=document.querySelector(`#crudTable-${sheetName} tbody`);
+  if(!tbody)return;
+  if(res.success&&Array.isArray(res.data)){
+    // Old GAS ignores optional pagination. Keep V5.8.3.1 client paging as a safe fallback.
+    st.mode='legacy';CrudCache[sheetName]=res.data;drawCrudRows(sheetName);return;
+  }
+  const d=res.data;
+  if(!res.success||!d||d.pagination!==true||!Array.isArray(d.rows)||d.rows.length>50||
+     !Number.isSafeInteger(d.page)||!Number.isSafeInteger(d.pages)||!Number.isSafeInteger(d.total)||
+     d.page<1||d.pages!==Math.max(1,Math.ceil(d.total/50))||d.page>d.pages||
+     d.total<0||d.rows.length!==Math.min(50,Math.max(0,d.total-(d.page-1)*50))){
+    CrudCache[sheetName]=[];
+    tbody.innerHTML=`<tr><td colspan="99">${emptyState(res.success?'Respons data tidak valid.':res.message)}<div class="text-center mb-2"><button type="button" class="btn btn-ghost btn-sm" onclick="loadCrudData('${sheetName}')"><i class="bi bi-arrow-clockwise"></i> Coba lagi</button></div></td></tr>`;
+    return;
+  }
+  st.page=d.page;st.pages=d.pages;st.total=d.total;
+  CrudCache[sheetName]=d.rows;
+  drawCrudRows(sheetName);
+}
+
 function pageSliceV5831(key, list, signature, redraw) {
   const previous = PageStateV5831.get(key);
   const total = list.length, pages = Math.max(1, Math.ceil(total / PAGE_SIZE_V5831));
@@ -417,6 +473,7 @@ function navigateTo(pageKey) {
   if (MENU_DEFS[pageKey].section === 'Administrasi' && punyaPeran(['KS']) && !punyaPeran(['ADM'])) return;
   navToken++;
   PageStateV5831.clear();
+  clearCrudRemoteV5832();
   AppState.currentPage = pageKey;
   const dashboard = pageKey === 'dashboard' || pageKey === 'berandaMurid';
   const shell = document.getElementById('appShell');
@@ -1697,10 +1754,18 @@ function renderGenericCrud(sheetName, targetId, rows) {
     </div>
   `;
   if(Array.isArray(rows)){CrudCache[sheetName]=rows;drawCrudRows(sheetName);}
-  else loadCrudData(sheetName);
+  else {
+    if(['Guru','Murid'].includes(sheetName)){
+      CrudRemoteV5832.set(sheetName,{nav:navToken,token:AppState.token,mode:'remote',q:'',page:1,pages:1,total:0,request:0,timer:null,busy:false,mutating:false});
+      CrudCache[sheetName]=[];
+    }
+    loadCrudData(sheetName);
+  }
 }
 
 async function loadCrudData(sheetName) {
+  const remote=remoteCrudV5832(sheetName);
+  if(remote&&remote.mode==='remote')return loadCrudPageV5832(sheetName,remote.page);
   const myToken = navToken;
   const res = await callServer('getAllData', [AppState.token, sheetName]);
   if (myToken !== navToken) return;
@@ -1722,8 +1787,18 @@ function drawCrudRows(sheetName) {
   const panel = tbody.closest('.card-panel');
   const inp = panel && panel.querySelector('.crud-search');
   const q = inp ? inp.value.trim().toLowerCase() : '';
-  const matches = list.map((row,i)=>({row,i})).filter(x=>!q || Object.values(x.row).join(' ').toLowerCase().includes(q));
-  const page = pageSliceV5831('crud-'+sheetName,matches,q,()=>drawCrudRows(sheetName));
+  const remote=remoteCrudV5832(sheetName);
+  if(remote&&remote.mode==='remote'&&remote.busy)return;
+  const serverPaged=remote&&remote.mode==='remote';
+  const matches = list.map((row,i)=>({row,i})).filter(x=>serverPaged || !q || Object.values(x.row).join(' ').toLowerCase().includes(q));
+  let page;
+  if(serverPaged){
+    const key='crud-'+sheetName;
+    page={key,page:remote.page,pages:remote.pages,total:remote.total,offset:(remote.page-1)*50,rows:matches};
+    PageStateV5831.set(key,{page:page.page,pages:page.pages,nav:navToken,signature:remote.q,redraw:()=>{
+      const st=PageStateV5831.get(key);if(st)loadCrudPageV5832(sheetName,st.page);
+    }});
+  }else page=pageSliceV5831('crud-'+sheetName,matches,q,()=>drawCrudRows(sheetName));
   if (!matches.length) tbody.innerHTML = `<tr><td colspan="99">${emptyState(q ? 'Tidak ada hasil pencarian.' : readOnly ? 'Belum ada data.' : 'Belum ada data. Klik "Tambah" untuk menambahkan.')}</td></tr>`;
   else tbody.innerHTML = page.rows.map(({row,i}) => `
       <tr>
@@ -1823,6 +1898,18 @@ async function serverHapus(fnName, args) {
 }
 /** Baris langsung hilang saat Hapus ditekan; lalu server menghapus data di sheet, dan tampilan disinkronkan ulang. Bila gagal, baris dikembalikan. */
 async function hapusRecordInstan(sheetName, idKey, id) {
+  const remote=remoteCrudV5832(sheetName);
+  if(remote&&remote.mode==='remote'){
+    if(remote.mutating||remote.busy||!String(id||'').trim())return;
+    remote.mutating=true;remote.request++;
+    PageStateV5831.delete('crud-'+sheetName);crudLoadingV5832(sheetName);
+    const res=await serverHapus('deleteRecord',[remote.token,sheetName,id]);
+    if(remoteCrudV5832(sheetName)!==remote)return;
+    remote.mutating=false;
+    showToast(res.success?'Berhasil':'Gagal menghapus',res.message,res.success?'success':'danger');
+    await loadCrudPageV5832(sheetName,remote.page);
+    return;
+  }
   const daftar = CrudCache[sheetName] || [];
   const pos = daftar.findIndex(r => String(r[idKey]) === String(id));
   if (pos === -1) return;
@@ -1843,7 +1930,15 @@ async function hapusRecordInstan(sheetName, idKey, id) {
   }
 }
 function filterCrudTable(inputEl) {
-  if (inputEl && CrudRegistry[inputEl.dataset.sheet]) drawCrudRows(inputEl.dataset.sheet);
+  if(!inputEl||!CrudRegistry[inputEl.dataset.sheet])return;
+  const sheetName=inputEl.dataset.sheet,remote=remoteCrudV5832(sheetName);
+  if(!remote||remote.mode==='legacy'){drawCrudRows(sheetName);return;}
+  if(remote.timer)clearTimeout(remote.timer);
+  remote.request++;remote.page=1;remote.busy=true;
+  PageStateV5831.delete('crud-'+sheetName);
+  crudLoadingV5832(sheetName);
+  // One query after the user pauses typing, no request for every keystroke.
+  remote.timer=setTimeout(()=>{remote.timer=null;if(remoteCrudV5832(sheetName)===remote&&!remote.mutating)loadCrudPageV5832(sheetName,1);},350);
 }
 
 // ============================================================
@@ -2075,14 +2170,24 @@ function renderManajemenUser() {
       <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary" id="euSimpanBtn" onclick="submitEditUser()">Simpan</button></div>
     </div></div></div>
   `;
-  loadUserTable();
-  sinkronAkunGuruUI(true);
+  const nav=navToken,token=AppState.token;
+  loadUserTable().then(()=>{if(nav===navToken&&token===AppState.token)sinkronAkunGuruUI(true);});
 }
 
 async function loadUserTable() {
   const myToken = navToken;
-  const [res, g, m] = await Promise.all([callServer('getDaftarPengguna', [AppState.token]), callServer('getAllData', [AppState.token, 'Guru']), callServer('getAllData', [AppState.token, 'Murid'])]);
-  if (myToken !== navToken) return;
+  const token=AppState.token;
+  let res,g,m;
+  const bundle=await callServer('getManajemenPenggunaV5832',[token]);
+  if(myToken!==navToken||token!==AppState.token)return;
+  if(bundle.success&&bundle.data&&Array.isArray(bundle.data.users)&&Array.isArray(bundle.data.guru)&&Array.isArray(bundle.data.murid)){
+    res={success:true,data:bundle.data.users};g={success:true,data:bundle.data.guru};m={success:true,data:bundle.data.murid};
+  }else if(!bundle.success&&/aksi tidak dikenal/i.test(bundle.message||'')){
+    [res,g,m]=await Promise.all([callServer('getDaftarPengguna',[token]),callServer('getAllData',[token,'Guru']),callServer('getAllData',[token,'Murid'])]);
+  }else {
+    res={success:false,message:bundle.success?'Respons manajemen pengguna tidak valid.':bundle.message};g={success:false};m={success:false};
+  }
+  if (myToken !== navToken || token!==AppState.token) return;
   UserState.guru = (g.success ? g.data : []).filter(x => x.nama && x.id_guru && x.status_aktif !== 'Nonaktif')
     .sort((a, b) => String(a.nama).localeCompare(String(b.nama)));
   UserState.murid = (m.success ? m.data : []).filter(x => x.nama && x.id_murid && x.status_keaktifan !== 'Nonaktif')
@@ -2502,9 +2607,17 @@ function crudToolbarHtml(sheetName) {
 }
 
 async function exportCrudExcel(sheetName) {
-  if (!(await excelReady())) return;
+  const nav=navToken,token=AppState.token;
+  if (!(await excelReady())||nav!==navToken||token!==AppState.token) return;
   const ex = EXCEL_CONFIG[sheetName];
-  const data = CrudCache[sheetName] || [];
+  const remote=remoteCrudV5832(sheetName);
+  let data=CrudCache[sheetName]||[];
+  if(remote&&remote.mode==='remote'){
+    const result=await callServer('getAllData',[remote.token,sheetName],60000);
+    if(remoteCrudV5832(sheetName)!==remote)return;
+    if(!result.success||!Array.isArray(result.data))return showToast('Export',result.message||'Gagal mengambil seluruh data.','danger');
+    data=result.data;
+  }
   if (!data.length) return showToast('Export', 'Belum ada data untuk diekspor.', 'warning');
   const cell = v => (v === undefined || v === null) ? '' : String(v);
   const aoa = [ex.columns.map(c => c.header)].concat(data.map(r => ex.columns.map(c => cell(r[c.key]))));
