@@ -291,6 +291,7 @@ function handleLogout() {
 function renderLogoutReset() {
   // Jangan gunakan atau tampilkan cache daftar siswa setelah sesi berakhir.
   navToken++;
+  PageStateV5831.clear();
   PiketV5.request++;
   PiketV5.roster=null;PiketV5.rosterToken=null;PiketV5.rosterTime=0;
   PiketV5.rows=[];PiketV5.data=null;PiketV5.edits.clear();PiketV5.kelas='';PiketV5.saving=false;
@@ -362,11 +363,60 @@ function renderNavigation() {
 
 let navToken = 0;
 
+// V5.8.3.1: pagination is presentation-only. Keep complete source/selection data.
+const PAGE_SIZE_V5831 = 50;
+const PageStateV5831 = new Map();
+function pageSliceV5831(key, list, signature, redraw) {
+  const previous = PageStateV5831.get(key);
+  const total = list.length, pages = Math.max(1, Math.ceil(total / PAGE_SIZE_V5831));
+  const page = previous && previous.nav === navToken && previous.signature === signature
+    ? Math.min(pages, Math.max(1, previous.page)) : 1;
+  const offset = (page - 1) * PAGE_SIZE_V5831;
+  PageStateV5831.set(key, {page, pages, signature, redraw, nav: navToken});
+  return {key, total, pages, page, offset, rows:list.slice(offset, offset + PAGE_SIZE_V5831)};
+}
+function pageNavV5831(p) {
+  if (!p.total) return '';
+  const btn = (target, label, text, disabled) => `<button type="button" class="btn btn-ghost btn-sm page-nav-btn" aria-label="${label}" title="${label}" onclick="pageGoV5831('${p.key}',${target})" ${disabled?'disabled':''}>${text}</button>`;
+  return `<div class="page-nav no-print"><span class="page-nav-info" aria-live="polite">${p.offset+1}–${p.offset+p.rows.length} dari <b>${p.total}</b> data</span>${p.pages>1?`<div class="page-nav-actions" role="group" aria-label="Navigasi halaman">${btn(1,'Halaman pertama','«',p.page===1)}${btn(p.page-1,'Halaman sebelumnya','‹',p.page===1)}<span class="page-nav-number">Hal. <b>${p.page}</b> / ${p.pages}</span>${btn(p.page+1,'Halaman berikutnya','›',p.page===p.pages)}${btn(p.pages,'Halaman terakhir','»',p.page===p.pages)}<label for="pageJump-${p.key}" class="page-jump-label">Ke halaman</label><input id="pageJump-${p.key}" class="form-control form-control-sm page-jump" type="number" min="1" max="${p.pages}" step="1" inputmode="numeric" value="${p.page}" aria-label="Lompat ke nomor halaman" onkeydown="if(event.key==='Enter'){event.preventDefault();pageJumpV5831('${p.key}')}"><button type="button" class="btn btn-primary btn-sm" onclick="pageJumpV5831('${p.key}')">Lompat</button></div>`:'<span class="page-nav-number">Hal. 1 / 1</span>'}</div>`;
+}
+function pageGoV5831(key, page) {
+  const st = PageStateV5831.get(key);
+  if (!st || st.nav !== navToken || !Number.isInteger(page)) return;
+  const target = Math.min(st.pages, Math.max(1, page));
+  if (target === st.page) return;
+  st.page = target;
+  st.redraw();
+}
+function pageJumpV5831(key) {
+  const st = PageStateV5831.get(key), input = document.getElementById('pageJump-'+key);
+  if (!st || !input || st.nav !== navToken) return;
+  const n = Number(input.value);
+  if (!input.value || !Number.isInteger(n) || n < 1 || n > st.pages) {
+    showToast('Nomor halaman', 'Masukkan angka 1 sampai '+st.pages+'.', 'warning');
+    input.value = st.page;
+    return;
+  }
+  pageGoV5831(key,n);
+  const next = document.getElementById('pageJump-'+key);
+  if (next && next.focus) next.focus({preventScroll:true});
+}
+function pageMountV5831(id,p) {
+  const mount = document.getElementById(id);
+  if (mount) mount.innerHTML = pageNavV5831(p);
+}
+function pageValueV5831(id) {
+  const el = document.getElementById(id);
+  return el ? String(el.value||'').trim().toLowerCase() : '';
+}
+
+
 function navigateTo(pageKey) {
   if (!MENU_DEFS[pageKey]) return;
   if(pageKey==='jurnal'&&!AppState.menu.includes('jurnal'))return showToast('Jurnal','Menu Jurnal Pembelajaran tidak tersedia.','warning');
   if (MENU_DEFS[pageKey].section === 'Administrasi' && punyaPeran(['KS']) && !punyaPeran(['ADM'])) return;
   navToken++;
+  PageStateV5831.clear();
   AppState.currentPage = pageKey;
   const dashboard = pageKey === 'dashboard' || pageKey === 'berandaMurid';
   const shell = document.getElementById('appShell');
@@ -581,6 +631,10 @@ async function renderDashboardMurid() {
   const poinPembinaan=Number.isFinite(Number(d.poinPembinaan)) ? Number(d.poinPembinaan) : Math.max(0,totalPel-totalPres);
   const saldoPoin=Number.isFinite(Number(d.saldoPoin)) ? Number(d.saldoPoin) : Math.max(0,totalPres-totalPel);
   const hadir=attendance.filter(x=>['Hadir','Terlambat'].includes(x.status)).length;
+  const draw=()=>{
+  const pHadir=pageSliceV5831('murid-hadir',attendance,'',draw);
+  const pPel=pageSliceV5831('murid-pel',pel,'',draw);
+  const pPres=pageSliceV5831('murid-pres',pres,'',draw);
   container.innerHTML=`
     ${dashHeaderV51('Laporan saya', `${m.nama || ''} · NIS ${m.NIS || '—'} · Kelas ${m.kelas || '—'}`, 'berandaMurid')}
     <div class="dash-kpi-grid dash-student-kpis">
@@ -597,14 +651,16 @@ async function renderDashboardMurid() {
     </div>
     <div class="card-panel mb-3"><div class="panel-header"><h6 class="mb-0"><i class="bi bi-calendar-check"></i> Laporan Kehadiran Saya</h6></div>
       <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Status</th><th>Jam Masuk</th><th>Jam Pulang</th><th>Keterangan</th></tr></thead><tbody>
-      ${attendance.length?attendance.map(x=>`<tr><td>${esc(x.tanggal)}</td><td>${statusChipHtml(x.status)}</td><td>${esc(x.waktu||'-')}</td><td>${esc(x.jam_pulang||'-')}</td><td>${esc(x.keterangan||'-')}</td></tr>`).join(''):'<tr><td colspan="5" class="text-center text-muted">Belum ada data kehadiran.</td></tr>'}
-      </tbody></table></div></div>
+      ${attendance.length?pHadir.rows.map(x=>`<tr><td>${esc(x.tanggal)}</td><td>${statusChipHtml(x.status)}</td><td>${esc(x.waktu||'-')}</td><td>${esc(x.jam_pulang||'-')}</td><td>${esc(x.keterangan||'-')}</td></tr>`).join(''):'<tr><td colspan="5" class="text-center text-muted">Belum ada data kehadiran.</td></tr>'}
+      </tbody></table></div>${pageNavV5831(pHadir)}</div>
     <div class="row g-3">
       <div class="col-lg-6"><div class="card-panel"><div class="panel-header"><h6 class="mb-0"><i class="bi bi-exclamation-triangle text-danger"></i> Pelanggaran Saya</h6></div>
-      <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Pelanggaran</th><th>Poin (-)</th></tr></thead><tbody>${pel.length?pel.map(x=>`<tr><td>${esc(x.tanggal)}</td><td>${esc(x.nama)}</td><td class="text-danger fw-bold">${x.poin}</td></tr>`).join(''):'<tr><td colspan="3" class="text-center text-muted">Tidak ada catatan pelanggaran.</td></tr>'}</tbody></table></div></div></div>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Pelanggaran</th><th>Poin (-)</th></tr></thead><tbody>${pel.length?pPel.rows.map(x=>`<tr><td>${esc(x.tanggal)}</td><td>${esc(x.nama)}</td><td class="text-danger fw-bold">${x.poin}</td></tr>`).join(''):'<tr><td colspan="3" class="text-center text-muted">Tidak ada catatan pelanggaran.</td></tr>'}</tbody></table></div>${pageNavV5831(pPel)}</div></div>
       <div class="col-lg-6"><div class="card-panel"><div class="panel-header"><h6 class="mb-0"><i class="bi bi-award text-success"></i> Prestasi Saya</h6></div>
-      <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Prestasi</th><th>Poin (+)</th></tr></thead><tbody>${pres.length?pres.map(x=>`<tr><td>${esc(x.tanggal)}</td><td>${esc(x.nama)}</td><td class="text-success fw-bold">${x.poin}</td></tr>`).join(''):'<tr><td colspan="3" class="text-center text-muted">Belum ada catatan prestasi.</td></tr>'}</tbody></table></div></div></div>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Prestasi</th><th>Poin (+)</th></tr></thead><tbody>${pres.length?pPres.rows.map(x=>`<tr><td>${esc(x.tanggal)}</td><td>${esc(x.nama)}</td><td class="text-success fw-bold">${x.poin}</td></tr>`).join(''):'<tr><td colspan="3" class="text-center text-muted">Belum ada catatan prestasi.</td></tr>'}</tbody></table></div>${pageNavV5831(pPres)}</div></div>
     </div>`;
+  };
+  draw();
 }
 
 async function renderDashboard() {
@@ -918,13 +974,14 @@ function drawJadwalGrid() {
       (next ? `<br><span class="small">Jam pelajaran berikutnya pukul ${esc(next.waktu_mulai)} WIB.</span>` : (st.hariIni ? `<br><span class="small">Tidak ada jadwal lagi untuk hari ${esc(st.hariIni)}.</span>` : '')) + `</div>`;
     return;
   }
+  const page=pageSliceV5831('jadwal-aktif',aktif,st.hariIni,drawJadwalGrid);
   box.innerHTML = `<div class="table-wrap"><table class="data-table" style="min-width:520px">
     <thead><tr><th>Kelas</th><th>Guru Pengampu</th><th>Mata Pelajaran</th><th>Jam</th></tr></thead>
-    <tbody>${aktif.map(r => `<tr>
+    <tbody>${page.rows.map(r => `<tr>
       <td class="fw-semibold">${esc(r.nama_kelas)}</td>
       <td><i class="bi bi-person-fill text-muted"></i> ${esc(r.nama_guru)}${r.guruHadir === false ? ' <span class="chip-status chip-alpa" title="Guru belum presensi hari ini"><span class="dot-lead"></span>Belum presensi</span>' : ''}</td>
       <td>${esc(r.nama_mapel)}</td>
-      <td class="text-nowrap">Jam ke-${r.jam_ke || '?'} · ${esc(r.waktu_mulai)}–${esc(r.waktu_selesai)}</td></tr>`).join('')}</tbody></table></div>`;
+      <td class="text-nowrap">Jam ke-${r.jam_ke || '?'} · ${esc(r.waktu_mulai)}–${esc(r.waktu_selesai)}</td></tr>`).join('')}</tbody></table></div>`+pageNavV5831(page);
 }
 
 // ============================================================
@@ -1372,14 +1429,14 @@ async function renderBarcodeSiswa() {
           <select class="form-select form-select-sm" style="width:150px" id="bcKelas" onchange="drawBarcodeGrid()">
             <option value="">Semua kelas</option>${kelasList.map(k => `<option>${esc(k)}</option>`).join('')}
           </select>
-          <button class="btn btn-primary btn-sm" onclick="window.print()"><i class="bi bi-printer"></i> Cetak Kartu</button>
+          <button class="btn btn-primary btn-sm" onclick="window.print()"><i class="bi bi-printer"></i> Cetak Semua Hasil Filter</button>
         </div>
       </div>
-      <div id="barcodeGrid" class="barcode-grid"></div>
+      <div id="barcodeGrid" class="barcode-grid"></div><div id="barcodePager"></div>
     </div>`;
   drawBarcodeGrid();
 }
-function drawBarcodeGrid() {
+function drawBarcodeGrid(printAll=false) {
   const grid = document.getElementById('barcodeGrid');
   if (!grid) return;
   const q = (document.getElementById('bcSearch').value || '').toLowerCase();
@@ -1388,8 +1445,10 @@ function drawBarcodeGrid() {
   const list = barcodeData.filter(m => (!kelas || m.id_kelas === kelas) &&
     (!q || String(m.nama).toLowerCase().includes(q) || String(m.NIS).includes(q)));
   document.getElementById('bcCount').textContent = `(${list.length} siswa)`;
+  const page=pageSliceV5831('barcode',list,JSON.stringify([kelas,q]),drawBarcodeGrid);
+  pageMountV5831('barcodePager',page);
   if (!list.length) { grid.innerHTML = emptyState('Tidak ada siswa yang cocok.'); return; }
-  grid.innerHTML = list.map(m => `
+  grid.innerHTML = (printAll===true?list:page.rows).map(m => `
     <div class="bc-card">
       <div class="bc-school">${esc(school)}</div>
       <div class="bc-name">${esc(m.nama)}</div>
@@ -1401,6 +1460,9 @@ function drawBarcodeGrid() {
     catch (e) { svg.outerHTML = '<div class="text-danger small">Barcode gagal dibuat</div>'; }
   });
 }
+
+window.addEventListener('beforeprint',()=>{if(document.getElementById('barcodeGrid')) drawBarcodeGrid(true);});
+window.addEventListener('afterprint',()=>{if(document.getElementById('barcodeGrid')) drawBarcodeGrid();});
 
 // ============================================================
 // JURNAL PEMBELAJARAN
@@ -1631,7 +1693,7 @@ function renderGenericCrud(sheetName, targetId, rows) {
       <div class="table-wrap"><table class="data-table" id="crudTable-${sheetName}">
         <thead><tr>${cfg.columns.map(c => `<th>${esc(c.label)}</th>`).join('')}${readOnly ? '' : '<th>Aksi</th>'}</tr></thead>
         <tbody><tr><td colspan="${cfg.columns.length + (readOnly ? 0 : 1)}"><div class="page-loading"><div class="spinner-border spinner-border-sm text-primary"></div></div></td></tr></tbody>
-      </table></div>
+      </table></div><div id="pagerCrud-${sheetName}"></div>
     </div>
   `;
   if(Array.isArray(rows)){CrudCache[sheetName]=rows;drawCrudRows(sheetName);}
@@ -1645,7 +1707,7 @@ async function loadCrudData(sheetName) {
   const tbody = document.querySelector(`#crudTable-${sheetName} tbody`);
   if (!tbody) return;
   safeRun('app-container', () => {
-    if (!res.success) { tbody.innerHTML = `<tr><td colspan="99">${emptyState(res.message)}</td></tr>`; return; }
+    if (!res.success) { tbody.innerHTML = `<tr><td colspan="99">${emptyState(res.message)}</td></tr>`; const pager=document.getElementById('pagerCrud-'+sheetName);if(pager)pager.innerHTML=''; return; }
     CrudCache[sheetName] = res.data || [];
     drawCrudRows(sheetName);
   });
@@ -1657,9 +1719,14 @@ function drawCrudRows(sheetName) {
   if (!tbody) return;
   const list = CrudCache[sheetName] || [];
   const readOnly = crudReadOnlyV54(sheetName);
-  if (!list.length) tbody.innerHTML = `<tr><td colspan="99">${emptyState(readOnly ? 'Belum ada data.' : 'Belum ada data. Klik "Tambah" untuk menambahkan.')}</td></tr>`;
-  else tbody.innerHTML = list.map((row, i) => `
-      <tr data-search="${esc(Object.values(row).join(' ').toLowerCase())}">
+  const panel = tbody.closest('.card-panel');
+  const inp = panel && panel.querySelector('.crud-search');
+  const q = inp ? inp.value.trim().toLowerCase() : '';
+  const matches = list.map((row,i)=>({row,i})).filter(x=>!q || Object.values(x.row).join(' ').toLowerCase().includes(q));
+  const page = pageSliceV5831('crud-'+sheetName,matches,q,()=>drawCrudRows(sheetName));
+  if (!matches.length) tbody.innerHTML = `<tr><td colspan="99">${emptyState(q ? 'Tidak ada hasil pencarian.' : readOnly ? 'Belum ada data.' : 'Belum ada data. Klik "Tambah" untuk menambahkan.')}</td></tr>`;
+  else tbody.innerHTML = page.rows.map(({row,i}) => `
+      <tr>
         ${cfg.columns.map(c => `<td>${c.render ? c.render(row) : esc(c.fmt ? c.fmt(row[c.key]) : row[c.key])}</td>`).join('')}
         ${readOnly ? '' : `<td class="text-nowrap">
           ${cfg.rowActions ? cfg.rowActions(row, i) : ''}
@@ -1667,9 +1734,7 @@ function drawCrudRows(sheetName) {
           ${crudBolehHapusV55(sheetName)?`<button class="btn btn-ghost btn-sm text-danger" data-action="delete" data-sheet="${sheetName}" data-idx="${i}" title="Hapus"><i class="bi bi-trash"></i></button>`:''}
         </td>`}
       </tr>`).join('');
-  const panel = tbody.closest('.card-panel');
-  const inp = panel && panel.querySelector('.crud-search');
-  if (inp && inp.value) filterCrudTable(inp);
+  pageMountV5831('pagerCrud-'+sheetName,page);
   if (cfg.afterDraw) cfg.afterDraw(list);
 }
 
@@ -1778,12 +1843,7 @@ async function hapusRecordInstan(sheetName, idKey, id) {
   }
 }
 function filterCrudTable(inputEl) {
-  const q = inputEl.value.trim().toLowerCase();
-  const panel = inputEl.closest('.card-panel');
-  if (!panel) return;
-  panel.querySelectorAll('tbody tr[data-search]').forEach(tr => {
-    tr.style.display = tr.dataset.search.includes(q) ? '' : 'none';
-  });
+  if (inputEl && CrudRegistry[inputEl.dataset.sheet]) drawCrudRows(inputEl.dataset.sheet);
 }
 
 // ============================================================
@@ -1866,7 +1926,9 @@ async function renderPengaturan() {
 }
 function renderHariLiburList(list, isAdmin) {
   if (!list || !list.length) return '<div class="text-muted small">Belum ada rentang hari libur yang diatur.</div>';
-  return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Rentang Tanggal</th><th>Keterangan</th>${isAdmin?'<th>Aksi</th>':''}</tr></thead><tbody>${list.slice().sort((a,b)=>(a.tanggal_mulai||a.tanggal).localeCompare(b.tanggal_mulai||b.tanggal)).map(x=>{const a=x.tanggal_mulai||x.tanggal,b=x.tanggal_selesai||x.tanggal||a;return `<tr><td>${esc(a)} s.d. ${esc(b)}</td><td>${esc(x.nama||'Hari Libur')}</td>${isAdmin?`<td><button class="btn btn-ghost btn-sm text-danger" onclick="hapusHariLiburUI('${esc(a)}','${esc(b)}')"><i class="bi bi-trash"></i> Hapus</button></td>`:''}</tr>`}).join('')}</tbody></table></div>`;
+  const sorted=list.slice().sort((a,b)=>(a.tanggal_mulai||a.tanggal).localeCompare(b.tanggal_mulai||b.tanggal));
+  const page=pageSliceV5831('hari-libur',sorted,'',()=>{const el=document.getElementById('hariLiburList');if(el)el.innerHTML=renderHariLiburList(list,isAdmin);});
+  return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Rentang Tanggal</th><th>Keterangan</th>${isAdmin?'<th>Aksi</th>':''}</tr></thead><tbody>${page.rows.map(x=>{const a=x.tanggal_mulai||x.tanggal,b=x.tanggal_selesai||x.tanggal||a;return `<tr><td>${esc(a)} s.d. ${esc(b)}</td><td>${esc(x.nama||'Hari Libur')}</td>${isAdmin?`<td><button class="btn btn-ghost btn-sm text-danger" onclick="hapusHariLiburUI('${esc(a)}','${esc(b)}')"><i class="bi bi-trash"></i> Hapus</button></td>`:''}</tr>`}).join('')}</tbody></table></div>`+pageNavV5831(page);
 }
 async function tambahHariLiburUI() {
   const tanggal_mulai=document.getElementById('hariLiburMulai')?.value, tanggal_selesai=document.getElementById('hariLiburSelesai')?.value, nama=document.getElementById('hariLiburNama')?.value||'Hari Libur';
@@ -1984,7 +2046,7 @@ function renderManajemenUser() {
       <div class="table-wrap"><table class="data-table" id="tableUser">
         <thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th>Tertaut ke Guru</th><th>Status</th><th>Password</th><th>Aksi</th></tr></thead>
         <tbody><tr><td colspan="7"><div class="page-loading"><div class="spinner-border spinner-border-sm text-primary"></div></div></td></tr></tbody>
-      </table></div>
+      </table></div><div id="pagerUser"></div>
     </div>
     <div class="modal fade" id="userFormModal"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
       <div class="modal-header"><h5 class="modal-title">Tambah Pengguna</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
@@ -2028,7 +2090,7 @@ async function loadUserTable() {
   const tbody = document.querySelector('#tableUser tbody');
   if (!tbody) return;
   safeRun('app-container', () => {
-    if (!res.success) { tbody.innerHTML = `<tr><td colspan="7">${emptyState(res.message)}</td></tr>`; return; }
+    if (!res.success) { tbody.innerHTML = `<tr><td colspan="7">${emptyState(res.message)}</td></tr>`; const pager=document.getElementById('pagerUser');if(pager)pager.innerHTML=''; return; }
     CrudCache['Pengguna'] = res.data || [];
     drawUserTable();
   });
@@ -2037,10 +2099,12 @@ function drawUserTable() {
   const tbody = document.querySelector('#tableUser tbody');
   if (!tbody) return;
   const list = CrudCache['Pengguna'] || [];
-  if (!list.length) { tbody.innerHTML = `<tr><td colspan="7">${emptyState('Belum ada pengguna.')}</td></tr>`; return; }
   const namaGuru = {};
   UserState.guru.forEach(x => { namaGuru[String(x.id_guru)] = x.nama; });
-  tbody.innerHTML = list.map((u, i) => `
+  const q=pageValueV5831('searchAkunUser');
+  const matches=list.map((u,i)=>({u,i})).filter(({u})=>!q||[u.username,u.nama,u.peran,u.status_aktif,namaGuru[String(u.id_referensi)]].join(' ').toLowerCase().includes(q));
+  const page=pageSliceV5831('user',matches,q,drawUserTable);
+  tbody.innerHTML = matches.length ? page.rows.map(({u,i}) => `
     <tr><td>${esc(u.username)}</td><td>${esc(u.nama)}</td><td>${esc(u.peran)}</td>
     <td>${u.id_referensi ? esc(namaGuru[String(u.id_referensi)] || 'Guru tidak ditemukan') : '<span class="text-muted">-</span>'}</td>
     <td>${esc(u.status_aktif)}</td>
@@ -2051,14 +2115,11 @@ function drawUserTable() {
       <button class="btn btn-ghost btn-sm" data-action="edituser" data-idx="${i}" title="Ubah pengguna"><i class="bi bi-pencil"></i> Ubah</button>
       <button class="btn btn-ghost btn-sm" data-action="resetpw" data-idx="${i}"><i class="bi bi-key"></i> Reset</button>
       <button class="btn btn-ghost btn-sm text-danger" data-action="hapususer" data-idx="${i}"><i class="bi bi-trash"></i> Hapus</button>
-    </td></tr>`).join('');
+    </td></tr>`).join('') : `<tr><td colspan="7">${emptyState(q?'Tidak ada hasil pencarian.':'Belum ada pengguna.')}</td></tr>`;
+  pageMountV5831('pagerUser',page);
 }
-function filterAkunUser(q) {
-  q = String(q || '').trim().toLowerCase();
-  document.querySelectorAll('#tableUser tbody tr').forEach(tr => {
-    tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? '' : 'none';
-  });
-}
+function filterAkunUser(q) { drawUserTable(); }
+
 async function sinkronAkunMuridUI() {
   const btn = document.getElementById('btnSinkronMurid');
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-inline"></span> Sinkron...'; }
@@ -2300,7 +2361,7 @@ async function renderLogAktivitas() {
   container.innerHTML = `<div class="card-panel">
     <div class="panel-header"><h6 class="mb-0"><i class="bi bi-clock-history"></i> Log Aktivitas Sistem</h6></div>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Modul</th><th>Keterangan</th></tr></thead>
-    <tbody id="logBody"><tr><td colspan="5"><div class="page-loading"><div class="spinner-border spinner-border-sm text-primary"></div></div></td></tr></tbody></table></div>
+    <tbody id="logBody"><tr><td colspan="5"><div class="page-loading"><div class="spinner-border spinner-border-sm text-primary"></div></div></td></tr></tbody></table></div><div id="pagerLog"></div>
   </div>`;
   const myToken = navToken;
   const res = await callServer('getLogAktivitas', [AppState.token]);
@@ -2310,7 +2371,12 @@ async function renderLogAktivitas() {
   safeRun('app-container', () => {
     if (!res.success) { tbody.innerHTML = `<tr><td colspan="5">${emptyState(res.message)}</td></tr>`; return; }
     if (!res.data.length) { tbody.innerHTML = `<tr><td colspan="5">${emptyState('Belum ada aktivitas tercatat.')}</td></tr>`; return; }
-    tbody.innerHTML = res.data.map(l => `<tr><td class="text-nowrap">${esc(l.waktu)}</td><td>${esc(l.nama_user)}</td><td>${esc(l.aksi)}</td><td>${esc(l.modul)}</td><td>${esc(l.keterangan)}</td></tr>`).join('');
+    const draw = () => {
+      const page=pageSliceV5831('log',res.data,'',draw);
+      tbody.innerHTML = page.rows.map(l => `<tr><td class="text-nowrap">${esc(l.waktu)}</td><td>${esc(l.nama_user)}</td><td>${esc(l.aksi)}</td><td>${esc(l.modul)}</td><td>${esc(l.keterangan)}</td></tr>`).join('');
+      pageMountV5831('pagerLog',page);
+    };
+    draw();
   });
 }
 
@@ -2782,8 +2848,9 @@ function manualHadirSemua() {
 }
 function manualItemsBerubah() {
   const items = [];
+  const byId = new Map(ManualState.data.map(m=>[m.id_murid,m]));
   Object.keys(ManualState.edits).forEach(id => {
-    const m = ManualState.data.find(x => x.id_murid === id);
+    const m = byId.get(id);
     if (!m || manualTerkunci(m)) return;
     const e = ManualState.edits[id];
     const asli = manualAsli(m);
@@ -2801,6 +2868,7 @@ function drawManualList() {
   if (!kelas && !q) {
     box.innerHTML = '<div class="text-muted small py-3 text-center">Pilih kelas (atau cari nama) untuk menampilkan daftar murid.</div>';
     sum.textContent = '';
+    PageStateV5831.delete('manual');
     return;
   }
   const semuaKelas = ManualState.data.filter(m => !kelas || m.kelas === kelas);
@@ -2813,7 +2881,9 @@ function drawManualList() {
   const nUbah = manualItemsBerubah().length;
   sum.innerHTML = `Scan <b>${c.scan}</b> · Hadir (ceklis) <b>${c.Hadir}</b> · Terlambat <b>${c.Terlambat}</b> · Sakit <b>${c.Sakit}</b> · Izin <b>${c.Izin}</b> · Alpa <b>${c.Alpa}</b> · Belum tercatat <b>${c.belum}</b>` + (nUbah ? ` · <span class="text-warning fw-semibold">${nUbah} perubahan belum disimpan</span>` : '');
 
-  const list = semuaKelas.filter(m => !q || String(m.nama).toLowerCase().includes(q) || String(m.NIS).includes(q)).slice(0, 150);
+  const matches = semuaKelas.filter(m => !q || String(m.nama).toLowerCase().includes(q) || String(m.NIS).includes(q));
+  const page = pageSliceV5831('manual',matches,JSON.stringify([kelas,q]),drawManualList);
+  const list = page.rows;
   if (!list.length) { box.innerHTML = emptyState('Tidak ada murid yang cocok.'); return; }
   const cell = (m, s, ef, locked) =>
     `<td class="text-center"><input type="checkbox" class="chk-status chk-${s.toLowerCase()}" ${(locked ? (s === m.status) : ef.status === s) ? 'checked' : ''} ${locked ? 'disabled' : ''} onchange="manualToggle('${esc(m.id_murid)}','${s}',this.checked)" aria-label="${s} ${esc(m.nama)}"></td>`;
@@ -2828,14 +2898,13 @@ function drawManualList() {
         : '<span class="text-muted small">Belum tercatat</span>';
       const rowCls = locked || ef.status === 'Hadir' || ef.status === 'Terlambat' ? 'row-hadir' : (ef.status ? 'row-manual' : '');
       return `<tr class="${rowCls}">
-        <td>${i + 1}</td>
+        <td>${page.offset+i+1}</td>
         <td><div class="fw-semibold">${esc(m.nama)}</div><div class="text-muted" style="font-size:.72rem;">NIS ${esc(m.NIS)} · ${esc(m.kelas)}</div></td>
         <td>${statusHtml}</td>
         ${cell(m, 'Hadir', ef, locked)}${cell(m, 'Terlambat', ef, locked)}${cell(m, 'Sakit', ef, locked)}${cell(m, 'Izin', ef, locked)}${cell(m, 'Alpa', ef, locked)}
         <td><input class="form-control form-control-sm" style="min-width:140px" maxlength="200" placeholder="Keterangan" value="${esc(locked ? '' : ef.keterangan)}" ${(!ef.status || locked) ? 'disabled' : ''} oninput="manualKet('${esc(m.id_murid)}',this.value)"></td>
       </tr>`;
-    }).join('')}</tbody></table></div>` +
-    (semuaKelas.length > list.length && !q ? `<div class="small text-muted mt-1">Menampilkan ${list.length} dari ${semuaKelas.length} murid — gunakan pencarian.</div>` : '');
+    }).join('')}</tbody></table></div>` + pageNavV5831(page);
 }
 
 async function simpanAbsenManual() {
@@ -3197,6 +3266,8 @@ function drawLaporan() {
   const m = d.meta, alpa = lapAlpaLabel(m.jenis);
   const { filter, kelas, ringkas: s, perKelas, rows, rekap } = lapFilter();
   const kolD = lapKolomDetail(m.jenis), kolR = lapKolomRekap(m.jenis);
+  const sig=JSON.stringify([m.jenis,m.periode,m.param,kelas,filter,m.sertakanHadir]);
+  const pRekap=pageSliceV5831('lap-rekap',rekap,sig,drawLaporan);
   // Tampilan laporan siswa: hanya kelas yang dipilih dan rekap per siswa.
   if (m.jenis === 'murid') {
     if (!kelas) {
@@ -3216,9 +3287,9 @@ function drawLaporan() {
         <h6 class="mb-2">Rekap Kehadiran Per Siswa <span class="text-muted small">(${rekap.length} siswa)</span></h6>
         <div class="table-wrap"><table class="data-table" style="min-width:760px">
           <thead><tr><th>No</th>${kolR.map(c => `<th>${esc(c.h)}</th>`).join('')}</tr></thead>
-          <tbody>${rekap.length ? rekap.map((r,i)=>`<tr><td>${i+1}</td>${kolR.map(c=>`<td>${esc(lapCell(r,c.k))}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${kolR.length+1}" class="text-center text-muted py-3">Tidak ada data siswa pada kelas ini.</td></tr>`}</tbody>
+          <tbody>${rekap.length ? pRekap.rows.map((r,i)=>`<tr><td>${pRekap.offset+i+1}</td>${kolR.map(c=>`<td>${esc(lapCell(r,c.k))}</td>`).join('')}</tr>`).join('') : `<tr><td colspan="${kolR.length+1}" class="text-center text-muted py-3">Tidak ada data siswa pada kelas ini.</td></tr>`}</tbody>
           ${rekap.length ? `<tfoot><tr class="fw-bold" style="background:var(--bg-card-hover)"><td></td>${lapBarisTotal(kolR,rekap,d.ringkasan.hariEfektif).map(v=>`<td>${esc(v)}</td>`).join('')}</tr></tfoot>` : ''}
-        </table></div>
+        </table></div>${pageNavV5831(pRekap)}
         <div class="small text-muted mt-2">Dicetak oleh ${esc(m.dicetakOleh)} · ${esc(m.dicetakPada)} WIB.</div>
       </div>`;
     return;
@@ -3227,7 +3298,8 @@ function drawLaporan() {
   // Render baris tanggal hanya jika detail dibuka, bukan sekadar disembunyikan lewat CSS.
   let detailHtml = '';
   if (detailTerbuka) {
-    const bisaLampiran = bolehLihatSemuaLampiran(), TAMPIL_MAKS = 1000;
+    const bisaLampiran = bolehLihatSemuaLampiran();
+    const pDetail=pageSliceV5831('lap-detail',rows,sig,drawLaporan);
     const detailCell = (r, c) => {
       if (c.k === 'status') return statusChipHtml(r.status);
       if (c.k === 'tanggal') return esc(fmtTgl(r.tanggal));
@@ -3248,10 +3320,10 @@ function drawLaporan() {
       ${d.terpotong ? '<div class="alert alert-warning py-2 small">Data detail dibatasi 6.000 baris pertama sebelum filter status. Rekap tetap lengkap — persempit periode atau nonaktifkan Sertakan baris Hadir.</div>' : ''}
       <div class="table-wrap"><table class="data-table" style="min-width:680px">
         <thead><tr><th>No</th>${kolD.map(c => `<th>${esc(c.h)}</th>`).join('')}</tr></thead>
-        <tbody>${rows.length ? rows.slice(0, TAMPIL_MAKS).map((r, i) => `<tr><td>${i + 1}</td>${kolD.map(c => `<td>${detailCell(r, c)}</td>`).join('')}</tr>`).join('')
+        <tbody>${rows.length ? pDetail.rows.map((r, i) => `<tr><td>${pDetail.offset+i+1}</td>${kolD.map(c => `<td>${detailCell(r, c)}</td>`).join('')}</tr>`).join('')
           : `<tr><td colspan="${kolD.length + 1}" class="text-center text-muted py-4">Tidak ada detail yang sesuai.</td></tr>`}</tbody>
       </table></div>
-      ${rows.length > TAMPIL_MAKS ? `<div class="small text-muted mt-2">Layar menampilkan ${TAMPIL_MAKS} dari ${rows.length} baris yang dimuat. Excel/PDF menyertakan semua baris yang dimuat.</div>` : ''}`;
+      ${pageNavV5831(pDetail)}`;
   }
   box.innerHTML = `
     <div class="card-panel">
@@ -3270,10 +3342,10 @@ function drawLaporan() {
       ${filter ? `<div class="text-muted small mb-2">${esc(lapFilterGuruTeks(filter))} · total dihitung dari guru yang ditampilkan.</div>` : ''}
       <div class="table-wrap"><table class="data-table" style="min-width:720px">
         <thead><tr><th>No</th>${kolR.map(c => `<th class="${['nama','info'].includes(c.k) ? '' : 'text-center'}">${esc(c.h)}</th>`).join('')}</tr></thead>
-        <tbody>${rekap.length ? rekap.map((r, i) => `<tr><td>${i + 1}</td>${kolR.map(c => `<td class="${['nama','info'].includes(c.k) ? (c.k === 'nama' ? 'fw-semibold' : '') : 'text-center'}">${esc(lapCell(r, c.k))}</td>`).join('')}</tr>`).join('')
+        <tbody>${rekap.length ? pRekap.rows.map((r, i) => `<tr><td>${pRekap.offset+i+1}</td>${kolR.map(c => `<td class="${['nama','info'].includes(c.k) ? (c.k === 'nama' ? 'fw-semibold' : '') : 'text-center'}">${esc(lapCell(r, c.k))}</td>`).join('')}</tr>`).join('')
           : `<tr><td colspan="${kolR.length + 1}" class="text-center text-muted py-3">Tidak ada guru yang sesuai.</td></tr>`}</tbody>
         <tfoot><tr class="fw-bold" style="background:var(--bg-card-hover)"><td></td>${lapBarisTotal(kolR, rekap, d.ringkasan.hariEfektif).map((v,i) => `<td class="${i > 1 ? 'text-center' : ''}">${esc(v)}</td>`).join('')}</tr></tfoot>
-      </table></div>
+      </table></div>${pageNavV5831(pRekap)}
       <div class="d-flex flex-wrap align-items-center gap-2 mt-3 no-print">
         <button class="btn btn-ghost btn-sm" type="button" id="lapToggleDetailGuru" aria-expanded="${detailTerbuka}" aria-controls="lapDetailGuru" onclick="lapToggleDetailGuru()">
           <i class="bi bi-chevron-${detailTerbuka ? 'up' : 'down'}"></i> ${detailTerbuka ? 'Sembunyikan Detail' : 'Tampilkan Detail'}
@@ -3626,10 +3698,11 @@ function drawRiwayatPel() {
   const q = (PelState.cari || '').trim().toLowerCase();
   const list = PelState.data.riwayat.filter(r => (!PelState.filterKelas || r.kelas === PelState.filterKelas) &&
     (!q || r.nama.toLowerCase().includes(q) || r.pelanggaran.toLowerCase().includes(q) || r.NIS.includes(q)));
+  const page=pageSliceV5831('riwayat-pel',list,JSON.stringify([PelState.filterKelas,q]),drawRiwayatPel);
   if (!list.length) { box.innerHTML = emptyState('Belum ada catatan pelanggaran.'); return; }
   box.innerHTML = `<div class="table-wrap" style="max-height:460px;overflow:auto;"><table class="data-table" style="min-width:640px">
     <thead><tr><th>Tanggal</th><th>Siswa</th><th>Pelanggaran</th><th class="text-end">Poin</th><th>Pencatat</th><th></th></tr></thead>
-    <tbody>${list.slice(0, 200).map(r => `<tr>
+    <tbody>${page.rows.map(r => `<tr>
       <td class="text-nowrap">${esc(fmtTgl(r.tanggal))}<div class="text-muted" style="font-size:.7rem">${esc(r.jam)}</div></td>
       <td><div class="fw-semibold">${esc(r.nama)}</div><div class="text-muted" style="font-size:.72rem">${esc(r.kelas)} · NIS ${esc(r.NIS)}</div></td>
       <td>${esc(r.pelanggaran)} ${kategoriChip(r.kategori)}${r.keterangan ? `<div class="text-muted" style="font-size:.72rem">${esc(r.keterangan)}</div>` : ''}${r.tindak_lanjut ? `<div style="font-size:.72rem"><i class="bi bi-arrow-return-right"></i> ${esc(r.tindak_lanjut)}</div>` : ''}${r.adaFoto ? `<div><button class="btn btn-link btn-sm p-0" onclick="bukaFotoPelanggaran('${esc(r.id)}')" title="Lihat foto bukti"><i class="bi bi-image"></i> Lihat foto</button></div>` : ''}</td>
@@ -3637,7 +3710,7 @@ function drawRiwayatPel() {
       <td class="small">${esc(r.pencatat)}</td>
       <td class="text-nowrap">${r.bisaHapus ? `<button class="btn btn-ghost btn-sm text-danger" onclick="hapusPelanggaranUI('${esc(r.id)}')" title="Hapus"><i class="bi bi-trash"></i></button>` : ''}</td>
     </tr>`).join('')}</tbody></table></div>
-    ${list.length > 200 ? `<div class="small text-muted mt-1">Menampilkan 200 dari ${list.length} catatan terbaru. Gunakan menu Laporan Pelanggaran untuk data lengkap.</div>` : ''}`;
+    ${pageNavV5831(page)}`;
 }
 function drawTopPel() {
   const box = document.getElementById('pelTop');
@@ -3788,11 +3861,12 @@ const LP_KOL_KELAS = [{ h: 'Kelas', k: 'kelas', w: 12 }, { h: 'Siswa Terlibat', 
 const LP_KOL_DETAIL = [{ h: 'Tanggal', k: 'tanggal', w: 11 }, { h: 'Jam', k: 'jam', w: 7 }, { h: 'Nama Siswa', k: 'nama', w: 26 }, { h: 'NIS', k: 'NIS', w: 12 }, { h: 'Kelas', k: 'kelas', w: 8 },
   { h: 'Pelanggaran', k: 'pelanggaran', w: 32 }, { h: 'Kategori', k: 'kategori', w: 9 }, { h: 'Poin', k: 'poin', w: 6 }, { h: 'Keterangan', k: 'keterangan', w: 26 }, { h: 'Tindak Lanjut', k: 'tindak_lanjut', w: 20 }, { h: 'Pencatat', k: 'pencatat', w: 18 }, { h: 'Foto', k: 'foto', w: 7 }];
 function lpVal(r, c) { return c.k === 'tanggal' ? fmtTgl(r.tanggal) : (r[c.k] === undefined || r[c.k] === null ? '' : r[c.k]); }
-function lpTabelHtml(kol, list, minW, sel) {
+function lpTabelHtml(kol, list, minW, sel, key, sig) {
+  const page=pageSliceV5831(key,list,sig,drawLaporanPel);
   return `<div class="table-wrap mb-3"><table class="data-table" style="min-width:${minW}px">
     <thead><tr><th>No</th>${kol.map(c => `<th>${esc(c.h)}</th>`).join('')}</tr></thead>
-    <tbody>${list.length ? list.map((r, i) => `<tr><td>${i + 1}</td>${kol.map(c => `<td>${sel ? sel(r, c) : esc(lpVal(r, c))}</td>`).join('')}</tr>`).join('')
-      : `<tr><td colspan="${kol.length + 1}" class="text-center text-muted py-3">Tidak ada data.</td></tr>`}</tbody></table></div>`;
+    <tbody>${list.length ? page.rows.map((r, i) => `<tr><td>${page.offset+i+1}</td>${kol.map(c => `<td>${sel ? sel(r, c) : esc(lpVal(r, c))}</td>`).join('')}</tr>`).join('')
+      : `<tr><td colspan="${kol.length + 1}" class="text-center text-muted py-3">Tidak ada data.</td></tr>`}</tbody></table></div>${pageNavV5831(page)}`;
 }
 function lpSubjudul(h) {
   const m = LpState.data.meta;
@@ -3802,6 +3876,7 @@ function drawLaporanPel() {
   const box = document.getElementById('lpHasil');
   if (!box || !LpState.data) return;
   const h = lpHitung(), m = LpState.data.meta;
+  const sig=JSON.stringify([m.periode,m.param,h.kelas,h.kat]);
   const kelasCell = (r, c) => c.k === 'kelas' ? `<button class="btn btn-link btn-sm p-0 fw-semibold" onclick="lpPilihKelas('${esc(r.kelas)}')">${esc(r.kelas)}</button>` : esc(lpVal(r, c));
   const detailCell = (r, c) => c.k === 'kategori' ? kategoriChip(r.kategori) : c.k === 'poin' ? `<b class="text-danger">+${r.poin}</b>`
     : c.k === 'foto' ? (r.foto ? `<button class="btn btn-link btn-sm p-0" onclick="bukaFotoPelanggaran('${esc(r.id)}')"><i class="bi bi-image"></i> Lihat</button>` : '<span class="text-muted">-</span>')
@@ -3820,14 +3895,13 @@ function drawLaporanPel() {
         </div>
       </div>
       ${LpState.data.terpotong ? '<div class="alert alert-warning py-2 small">Data sangat banyak: dibatasi 6.000 catatan pertama. Persempit periode.</div>' : ''}
-      ${h.perKelas.length ? `<h6 class="mb-2">Rekap per kelas <span class="text-muted small">(klik kelas untuk menyaring)</span></h6>${lpTabelHtml(LP_KOL_KELAS, h.perKelas, 460, kelasCell)}` : ''}
+      ${h.perKelas.length ? `<h6 class="mb-2">Rekap per kelas <span class="text-muted small">(klik kelas untuk menyaring)</span></h6>${lpTabelHtml(LP_KOL_KELAS, h.perKelas, 460, kelasCell,'lp-kelas',sig)}` : ''}
       <h6 class="mb-2">Rekap per siswa <span class="text-muted small">(${h.rekapSiswa.length})</span></h6>
-      ${lpTabelHtml(LP_KOL_SISWA.concat([{ h: 'Unduh PDF', k: 'aksi', w: 16 }]), h.rekapSiswa, 760, (r, c) => c.k === 'aksi' ? `<button class="btn btn-outline-danger btn-sm" onclick="unduhPdfPelanggaranSiswa('${esc(r.id_murid)}')"><i class="bi bi-file-earmark-pdf"></i> PDF</button>` : esc(lpVal(r, c)))}
+      ${lpTabelHtml(LP_KOL_SISWA.concat([{ h: 'Unduh PDF', k: 'aksi', w: 16 }]), h.rekapSiswa, 760, (r, c) => c.k === 'aksi' ? `<button class="btn btn-outline-danger btn-sm" onclick="unduhPdfPelanggaranSiswa('${esc(r.id_murid)}')"><i class="bi bi-file-earmark-pdf"></i> PDF</button>` : esc(lpVal(r, c)),'lp-siswa',sig)}
       <h6 class="mb-2">Rekap per jenis pelanggaran</h6>
-      ${lpTabelHtml(LP_KOL_JENIS, h.rekapJenis, 520, (r, c) => c.k === 'kategori' ? kategoriChip(r.kategori) : esc(lpVal(r, c)))}
+      ${lpTabelHtml(LP_KOL_JENIS, h.rekapJenis, 520, (r, c) => c.k === 'kategori' ? kategoriChip(r.kategori) : esc(lpVal(r, c)),'lp-jenis',sig)}
       <h6 class="mb-2">Detail <span class="text-muted small">(${h.rows.length} catatan)</span></h6>
-      ${lpTabelHtml(LP_KOL_DETAIL, h.rows.slice(0, 1000), 1100, detailCell)}
-      ${h.rows.length > 1000 ? `<div class="small text-muted">Layar menampilkan 1.000 dari ${h.rows.length} catatan — file Excel/PDF memuat seluruhnya.</div>` : ''}
+      ${lpTabelHtml(LP_KOL_DETAIL, h.rows, 1100, detailCell,'lp-detail',sig)}
       <div class="small text-muted mt-2">"Total Pelanggaran (kumulatif)" = seluruh poin pelanggaran sejak awal pencatatan. Poin Pembinaan = kumulatif − poin prestasi (minimal 0). Dicetak oleh ${esc(m.dicetakOleh)} · ${esc(m.dicetakPada)} WIB.</div>
     </div>`;
 }
@@ -4133,17 +4207,18 @@ function drawRiwayatPres() {
   const q = (PresState.cari || '').trim().toLowerCase();
   const list = PresState.data.riwayat.filter(r => (!PresState.filterKelas || r.kelas === PresState.filterKelas) &&
     (!q || r.nama.toLowerCase().includes(q) || r.prestasi.toLowerCase().includes(q) || r.NIS.includes(q)));
+  const page=pageSliceV5831('riwayat-pres',list,JSON.stringify([PresState.filterKelas,q]),drawRiwayatPres);
   if (!list.length) { box.innerHTML = emptyState('Belum ada catatan prestasi.'); return; }
   box.innerHTML = `<div class="table-wrap" style="max-height:460px;overflow:auto;"><table class="data-table" style="min-width:600px">
     <thead><tr><th>Tanggal</th><th>Siswa</th><th>Prestasi</th><th class="text-end">Poin</th><th>Pencatat</th><th></th></tr></thead>
-    <tbody>${list.slice(0, 200).map(r => `<tr>
+    <tbody>${page.rows.map(r => `<tr>
       <td class="text-nowrap">${esc(fmtTgl(r.tanggal))}</td>
       <td><div class="fw-semibold">${esc(r.nama)}</div><div class="text-muted" style="font-size:.72rem">${esc(r.kelas)} · NIS ${esc(r.NIS)}</div></td>
       <td>${esc(r.prestasi)} ${tingkatChip(r.tingkat)}${r.keterangan ? `<div class="text-muted" style="font-size:.72rem">${esc(r.keterangan)}</div>` : ''}${r.adaFoto ? `<div><button class="btn btn-link btn-sm p-0" onclick="bukaPratinjauServer('getFotoPrestasi','${esc(r.id)}','Foto Piagam / Sertifikat')"><i class="bi bi-image"></i> Lihat foto</button></div>` : ''}</td>
       <td class="text-end fw-bold text-success">+${r.poin}</td>
       <td class="small">${esc(r.pencatat)}</td>
       <td>${r.bisaHapus ? `<button class="btn btn-ghost btn-sm text-danger" onclick="hapusPrestasiUI('${esc(r.id)}')" title="Hapus"><i class="bi bi-trash"></i></button>` : ''}</td>
-    </tr>`).join('')}</tbody></table></div>`;
+    </tr>`).join('')}</tbody></table></div>`+pageNavV5831(page);
 }
 function drawTopPres() {
   const box = document.getElementById('presTop');
@@ -4222,7 +4297,7 @@ async function renderSupervisi() {
       <div class="table-wrap"><table class="data-table" id="tableSup">
         <thead><tr><th>Tanggal</th><th>Guru</th><th>Kelas / Mapel</th><th>Nilai</th><th>Predikat</th><th>Aksi</th></tr></thead>
         <tbody><tr><td colspan="6"><div class="page-loading"><div class="spinner-border spinner-border-sm text-primary"></div></div></td></tr></tbody>
-      </table></div>
+      </table></div><div id="pagerSup"></div>
     </div>
     <div class="modal fade" id="supFormModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
       <div class="modal-header"><h5 class="modal-title">Catat Supervisi Pembelajaran</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
@@ -4262,14 +4337,16 @@ function drawSupervisi() {
   if (!tbody || !SupState.data) return;
   const f = document.getElementById('supFilterGuru').value;
   SupState.tampil = SupState.data.riwayat.filter(x => !f || x.id_guru === f);
-  tbody.innerHTML = SupState.tampil.length ? SupState.tampil.map((x, i) => `<tr>
+  const page=pageSliceV5831('sup',SupState.tampil,f,drawSupervisi);
+  tbody.innerHTML = SupState.tampil.length ? page.rows.map((x, i) => `<tr>
     <td class="text-nowrap">${esc(fmtTgl(x.tanggal))}</td><td>${esc(x.nama_guru)}</td>
     <td>${esc([x.nama_kelas, x.nama_mapel].filter(Boolean).join(' · ') || '-')}</td>
     <td class="fw-semibold">${x.nilai}</td><td>${chipPredikat(x.predikat)}</td>
-    <td class="text-nowrap"><button class="btn btn-ghost btn-sm" onclick="lihatSupervisi(${i})"><i class="bi bi-eye"></i> Lihat</button>
-      <button class="btn btn-ghost btn-sm" title="Unduh lembar supervisi (PDF)" onclick="unduhPdfSupervisi(${i})"><i class="bi bi-file-earmark-pdf text-danger"></i></button>
+    <td class="text-nowrap"><button class="btn btn-ghost btn-sm" onclick="lihatSupervisi(${page.offset+i})"><i class="bi bi-eye"></i> Lihat</button>
+      <button class="btn btn-ghost btn-sm" title="Unduh lembar supervisi (PDF)" onclick="unduhPdfSupervisi(${page.offset+i})"><i class="bi bi-file-earmark-pdf text-danger"></i></button>
       <button class="btn btn-ghost btn-sm text-danger" onclick="hapusSupervisiUI('${esc(x.id)}')"><i class="bi bi-trash"></i></button></td></tr>`).join('')
     : `<tr><td colspan="6">${emptyState('Belum ada catatan supervisi. Klik "Catat Supervisi".')}</td></tr>`;
+  pageMountV5831('pagerSup',page);
 }
 
 function openSupForm() {
@@ -4532,7 +4609,7 @@ async function renderKirimLaporan() {
       <div class="progress mb-1" style="height:8px;display:none" id="kirimProgressBox"><div class="progress-bar" id="kirimProgress" style="width:0%"></div></div>
       <div class="small text-muted mb-2" id="kirimProgresInfo" style="min-height:1.2em"></div>
       <div class="table-wrap" style="max-height:60vh;overflow:auto"><table class="data-table" id="tableKirim">
-        <thead><tr><th style="width:36px"></th><th>NIS</th><th>Nama</th><th>Kelas</th><th>Email orang tua</th><th>Status</th><th>Aksi</th></tr></thead><tbody></tbody></table></div>
+        <thead><tr><th style="width:36px"></th><th>NIS</th><th>Nama</th><th>Kelas</th><th>Email orang tua</th><th>Status</th><th>Aksi</th></tr></thead><tbody></tbody></table></div><div id="pagerKirim"></div>
     </div>
     <div class="modal fade" id="kirimConfirmModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
       <div class="modal-header"><h5 class="modal-title">Kirim laporan?</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
@@ -4589,7 +4666,8 @@ function drawKirimTabel() {
   if (!tbody) return;
   setText('kirimKuota', KirimState.kuota < 0 ? 'tidak diketahui' : String(KirimState.kuota));
   const list = kirimDaftarTampil();
-  tbody.innerHTML = list.length ? list.map(m => `<tr>
+  const page=pageSliceV5831('kirim',list,JSON.stringify([pageValueV5831('kirimKelas'),pageValueV5831('kirimCari')]),drawKirimTabel);
+  tbody.innerHTML = list.length ? page.rows.map(m => `<tr>
     <td><input type="checkbox" class="form-check-input" ${KirimState.terpilih[m.id_murid] ? 'checked' : ''} ${m.email_ortu ? '' : 'disabled'} onchange="kirimToggle('${esc(m.id_murid)}', this.checked)"></td>
     <td>${esc(m.NIS)}</td><td>${esc(m.nama)}</td><td>${esc(m.kelas)}</td>
     <td style="min-width:230px"><input class="form-control form-control-sm" value="${esc(m.email_ortu)}" placeholder="email orang tua" onchange="kirimSimpanEmail('${esc(m.id_murid)}', this)"></td>
@@ -4597,6 +4675,7 @@ function drawKirimTabel() {
     <td class="text-nowrap"><button class="btn btn-ghost btn-sm" title="Pratinjau" onclick="kirimPratinjau('${esc(m.id_murid)}')"><i class="bi bi-eye"></i></button>
       <button class="btn btn-ghost btn-sm" title="Kirim ke siswa ini" onclick="kirimKonfirmasi(['${esc(m.id_murid)}'])" ${m.email_ortu ? '' : 'disabled'}><i class="bi bi-send"></i></button></td></tr>`).join('')
     : `<tr><td colspan="7">${emptyState(KirimState.terbatas ? 'Belum ada kelas yang Anda walikan. Admin dapat menetapkan wali kelas di menu Kelas & Mapel.' : 'Tidak ada siswa yang cocok.')}</td></tr>`;
+  pageMountV5831('pagerKirim',page);
   kirimHitungPilihan();
 }
 function kirimHitungPilihan() { setText('kirimJumlah', String(Object.keys(KirimState.terpilih).filter(k => KirimState.terpilih[k]).length)); }
@@ -4905,13 +4984,14 @@ function drawCeklisPiketV5() {
   const list=daftarCeklisPiketV5(), counts={Piket:0,'Tidak Piket':0,'Izin/Sakit':0,belum:0};
   list.forEach(m=>{const s=efektifPiketV5(m);counts[s||'belum']++;});
   sum.innerHTML=`Piket <b>${counts.Piket}</b> · Tidak Piket <b>${counts['Tidak Piket']}</b> · ${PiketV5.jenis==='Zonasi'||counts['Izin/Sakit']?`Izin/Sakit <b>${counts['Izin/Sakit']}</b> · `:''}Belum diceklis <b>${counts.belum}</b>`+(PiketV5.edits.size?` · <span class="text-warning fw-semibold">${PiketV5.edits.size} perubahan belum disimpan</span>`:'');
+  const page=pageSliceV5831('piket',list,JSON.stringify([PiketV5.tanggal,PiketV5.jenis,pageValueV5831('piketKelasV5'),pageValueV5831('piketSearchV5')]),drawCeklisPiketV5);
   if(!list.length){box.innerHTML=emptyState('Pilih kelas atau cari siswa.');return;}
   box.innerHTML=`<div class="table-wrap"><table class="data-table manual-table piket-checklist" style="min-width:600px">
     <thead><tr><th>No</th><th>Murid</th><th>Status Saat Ini</th><th class="text-center th-hadir">Piket</th><th class="text-center th-alpa">Tidak Piket</th>${PiketV5.jenis==='Zonasi'?'<th class="text-center th-izin">Izin/Sakit</th>':''}<th>Lokasi</th></tr></thead>
-    <tbody>${list.map((m,i)=>{
+    <tbody>${page.rows.map((m,i)=>{
       const s=efektifPiketV5(m),idx=indices.get(m.id),cell=(status,cls)=>`<td class="text-center"><input type="checkbox" class="chk-status ${cls}" ${s===status?'checked':''} ${PiketV5.saving?'disabled':''} onchange="ubahCeklisPiketV5(${idx},'${status}',this.checked)" aria-label="${status} ${esc(m.nama)}"></td>`;
-      return `<tr class="${s==='Piket'?'row-hadir':s==='Tidak Piket'?'row-tidak-piket':s==='Izin/Sakit'?'row-izin-piket':''}"><td>${i+1}</td><td><div class="fw-semibold">${esc(m.nama)}</div><div class="text-muted" style="font-size:.72rem;">NIS ${esc(m.NIS||'—')} · ${esc(m.kelas)}</div></td><td>${chipPiketV5(m.rec&&m.rec.status)}</td>${cell('Piket','chk-hadir')}${cell('Tidak Piket','chk-alpa')}${PiketV5.jenis==='Zonasi'?cell('Izin/Sakit','chk-izin'):''}<td>${esc(m.rec&&m.rec.lokasi||'—')}</td></tr>`;
-    }).join('')}</tbody></table></div>`;
+      return `<tr class="${s==='Piket'?'row-hadir':s==='Tidak Piket'?'row-tidak-piket':s==='Izin/Sakit'?'row-izin-piket':''}"><td>${page.offset+i+1}</td><td><div class="fw-semibold">${esc(m.nama)}</div><div class="text-muted" style="font-size:.72rem;">NIS ${esc(m.NIS||'—')} · ${esc(m.kelas)}</div></td><td>${chipPiketV5(m.rec&&m.rec.status)}</td>${cell('Piket','chk-hadir')}${cell('Tidak Piket','chk-alpa')}${PiketV5.jenis==='Zonasi'?cell('Izin/Sakit','chk-izin'):''}<td>${esc(m.rec&&m.rec.lokasi||'—')}</td></tr>`;
+    }).join('')}</tbody></table></div>`+pageNavV5831(page);
 }
 async function simpanPiketUIV5() {
   if(!PiketV5.data||PiketV5.saving)return;
@@ -4993,11 +5073,16 @@ async function muatLaporanPiketV5() {
   const sel=document.getElementById('lpikKelas');
   sel.innerHTML='<option value="">Semua kelas</option>'+res.data.kelasList.map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('');sel.value=kelas;
   document.getElementById('lpikExcel').disabled=false;document.getElementById('lpikPdf').disabled=false;
-  const d=res.data;
+  drawLaporanPiketV5831();
+}
+function drawLaporanPiketV5831(){
+  const d=LaporanPiketV5.data,mount=document.getElementById('lpikHasil');
+  if(!d||!mount)return;
+  const page=pageSliceV5831('lpik',d.rows,subPiketV5(d.meta),drawLaporanPiketV5831);
   mount.innerHTML=`<div class="card-panel"><div class="panel-header"><div><h6 class="mb-1">Rekap Piket per Siswa</h6><div class="small text-muted">${esc(subPiketV5(d.meta))}</div></div></div>
     <div class="row g-2 mb-3"><div class="col-6 col-md"><div class="border rounded p-2"><span class="small text-muted">Jumlah siswa</span><div class="fw-bold fs-5">${d.rows.length}</div></div></div>${PiketStatusV5.map(st=>`<div class="col-6 col-md"><div class="border rounded p-2"><span class="small text-muted">${esc(labelPiketV5(st))}</span><div class="fw-bold fs-5">${d.total[st]||0}</div></div></div>`).join('')}</div>
     <div class="table-wrap"><table class="data-table" style="min-width:690px"><thead><tr><th>No</th>${KolPiketV5.map(k=>`<th>${esc(k[0])}</th>`).join('')}</tr></thead>
-    <tbody>${d.rows.length ? d.rows.map((r,i)=>`<tr><td>${i+1}</td>${KolPiketV5.map(k=>`<td>${esc(valPiketV5(r,k[1]))}</td>`).join('')}</tr>`).join(''):'<tr><td colspan="8">Tidak ada catatan piket pada periode ini.</td></tr>'}</tbody></table></div></div>`;
+    <tbody>${d.rows.length ? page.rows.map((r,i)=>`<tr><td>${page.offset+i+1}</td>${KolPiketV5.map(k=>`<td>${esc(valPiketV5(r,k[1]))}</td>`).join('')}</tr>`).join(''):'<tr><td colspan="8">Tidak ada catatan piket pada periode ini.</td></tr>'}</tbody></table></div>${pageNavV5831(page)}</div>`;
 }
 function subPiketV5(m){return fmtTgl(m.dari)+' – '+fmtTgl(m.sampai)+' | '+(m.jenis||'Semua jenis')+' | '+(m.kelas?'Kelas '+m.kelas:'Semua kelas')+' | '+(m.status?labelPiketV5(m.status):'Semua status');}
 function valPiketV5(r,k){return ['piket','tidak_piket','izin_sakit','total'].includes(k)?Number(r[k]||0):String(r[k]??'');}

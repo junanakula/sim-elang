@@ -1,0 +1,30 @@
+/* SIMGURU V5.8.3.1 — compact, keyboard-accessible pagination */
+#appShell .page-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .55rem 1rem;
+  margin: .65rem 0 1rem;
+  padding: .65rem .8rem;
+  border: 1px solid var(--lg-line, #d0dce9);
+  border-radius: 12px;
+  background: var(--lg-surface-2, #f2f7fc);
+  color: var(--lg-muted, #53677c);
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+#appShell .page-nav-actions { display:flex;align-items:center;flex-wrap:wrap;gap:.35rem; }
+#appShell .page-nav-info { white-space:nowrap; }
+#appShell .page-nav-number { white-space:nowrap;padding:0 .35rem; }
+#appShell .page-nav-btn { min-width:34px;min-height:34px;font-size:1.1rem;line-height:1; }
+#appShell .page-nav-btn:disabled { opacity:.4; }
+#appShell .page-jump-label { margin:0 0 0 .35rem;white-space:nowrap; }
+#appShell .page-jump { width:74px;min-height:34px; }
+#appShell .page-nav :is(button,input):focus-visible { outline:2px solid var(--lg-focus,#376fb9);outline-offset:2px; }
+@media(max-width:575px) {
+  #appShell .page-nav { align-items:flex-start;gap:.5rem;padding:.55rem; }
+  #appShell .page-nav-actions { width:100%; }
+  #appShell .page-nav-btn { min-height:38px; }
+}
+@media print { #appShell .page-nav { display:none !important; } }
