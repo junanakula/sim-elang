@@ -289,6 +289,7 @@ function handleLogout() {
   renderLogoutReset();
 }
 function renderLogoutReset() {
+  if(typeof ImportDbUIV5833!=='undefined')ImportDbUIV5833.clear();
   // Jangan gunakan atau tampilkan cache daftar siswa setelah sesi berakhir.
   navToken++;
   PageStateV5831.clear();
@@ -468,6 +469,7 @@ function pageValueV5831(id) {
 
 
 function navigateTo(pageKey) {
+  if(pageKey!=='backupDb'&&typeof ImportDbUIV5833!=='undefined')ImportDbUIV5833.clear();
   if (!MENU_DEFS[pageKey]) return;
   if(pageKey==='jurnal'&&!AppState.menu.includes('jurnal'))return showToast('Jurnal','Menu Jurnal Pembelajaran tidak tersedia.','warning');
   if (MENU_DEFS[pageKey].section === 'Administrasi' && punyaPeran(['KS']) && !punyaPeran(['ADM'])) return;
@@ -2381,8 +2383,9 @@ function renderBackupDb() {
         <thead><tr><th>Nama File</th><th>Dibuat (WIB)</th><th>Aksi</th></tr></thead>
         <tbody><tr><td colspan="3"><div class="page-loading"><div class="spinner-border spinner-border-sm text-primary"></div></div></td></tr></tbody>
       </table></div>
-    </div>`;
+    </div>` + (typeof ImportDbUIV5833!=='undefined'?ImportDbUIV5833.markup():'');
   loadBackup();
+  if(typeof ImportDbUIV5833!=='undefined')ImportDbUIV5833.mount();
 }
 async function loadBackup() {
   const myToken = navToken;
